@@ -11,18 +11,17 @@ use yrs::{DeepObservable, Doc, GetString, ReadTxn, Text, Transact};
 
 mod array;
 mod map;
-mod protocol;
 mod read;
 mod shared;
 mod text;
 mod xml_text;
 use lexical_yjs_html as lexical_html;
 use prosemirror_yjs_html as prosemirror_html;
-use protocol::{
-    classify_message, diff_update, extend_state_vector, merged_doc_update, state_vector_of,
-};
 use render_rules::{Rules, Segment};
 pub(crate) use yjs_html_core as render_rules;
+use yrby_core::protocol::{
+    classify_message, diff_update, extend_state_vector, merged_doc_update, state_vector_of,
+};
 
 /// Wrapper around yrs Doc.
 ///
