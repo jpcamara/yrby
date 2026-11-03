@@ -6,6 +6,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Ruby now counts the memory a document holds. Before, the GC saw only a
+  small object, so dropped documents piled up until something else caused a
+  collection. A loop that loads and drops a 1.5 MB update peaked at 690 to
+  890 MB; it now stays under 190 MB.
+
 ## [0.10.0] - 2026-11-26
 
 ### Added
@@ -111,6 +118,13 @@ These are new, and they may change in a minor release. See
   `yjs-html-core` 0.2.0 need yrs 0.28.
 
 ### Fixed
+
+- yrby-client: `connect()` restores the presence that `disconnect()` removed,
+  unless the app set or cleared presence in between. Before this, a `renew()`
+  (which document sessions call with a renewed grant) or a manual reconnect
+  left the local awareness state `null`, and y-protocols ignores
+  `setLocalStateField` while it is `null`, so the user stayed invisible to
+  peers until reload.
 
 - The Lexical and ProseMirror renderers (and the `lexical-yjs-html` and
   `prosemirror-yjs-html` 0.2.1 crates) refuse a link to a script: Lexical
