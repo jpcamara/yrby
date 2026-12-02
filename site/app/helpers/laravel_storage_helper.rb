@@ -39,7 +39,8 @@ module LaravelStorageHelper
   def sample_laravel_encrypted
     code_block "rust", <<~RUST
       impl Collaborative for Post {
-          const DOCUMENTS: &'static [DocumentOptions] = &[DocumentOptions::new("body").encrypted()];
+          const DOCUMENTS: &'static [DocumentOptions] =
+              &[DocumentOptions::new("body").encrypted()];
       }
     RUST
   end

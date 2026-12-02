@@ -65,7 +65,8 @@ module LaravelPageHelper
       // Add a paragraph to a post's body, as Tiptap stores one.
       yrby.edit(&post, "body", |doc| {
           let body = doc.get_or_insert_xml_fragment("default");
-          let paragraph = XmlElementPrelim::new("paragraph", [XmlTextPrelim::new(note).into()]);
+          let text = XmlTextPrelim::new(note);
+          let paragraph = XmlElementPrelim::new("paragraph", [text.into()]);
           body.push_back(&mut doc.transact_mut(), paragraph);
       })
       .await?;
