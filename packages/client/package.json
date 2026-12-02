@@ -113,6 +113,8 @@
     "@rails/actioncable": "^8.1.301",
     "agent-browser": "^0.28.0",
     "esbuild": "^0.25.12",
+    "laravel-echo": "^2.6.3",
+    "pusher-js": "^8.6.0",
     "turbolinks": "^5.2.0",
     "typescript": "^5.6.0",
     "y-protocols": "^1.0.5",

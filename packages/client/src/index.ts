@@ -24,3 +24,7 @@ export { toBase64, fromBase64 } from "./base64.js";
 // Document sessions, leased by editors or held by headless workflows.
 export { DocumentSessionStore } from "./document_session.js";
 export type { DocumentSession, DocumentLease, DocumentDescriptor, DocumentSessionState } from "./document_session.js";
+
+// Laravel Rust apps running laravel-yrby, over HTTP and Reverb (experimental).
+export { createLaravelConsumer } from "./laravel_consumer.js";
+export type { LaravelConsumerOptions, EchoLike, EchoChannelLike } from "./laravel_consumer.js";
