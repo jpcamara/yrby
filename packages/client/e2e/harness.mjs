@@ -113,3 +113,42 @@ export async function run(summary, scenarios) {
   console.log(`PASS: ${summary}`);
   process.exit(0);
 }
+
+// --- latency -------------------------------------------------------------------
+// Type `rounds` single characters into `writer`, one at a time, and time how
+// long each takes to show up in `reader` (the relay) and to be acknowledged to
+// `writer` (stored). Polls on every turn of the event loop, so the resolution
+// is well under a millisecond. Prints percentiles and returns them.
+export async function measureLatency(label, writer, reader, { rounds = 200, warmup = 20, gapMs = 20 } = {}) {
+  const relay = [];
+  const ack = [];
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < warmup + rounds; i++) {
+    const before = reader.text().length;
+    const t0 = performance.now();
+    type(writer, "x");
+    let seen = null;
+    let acked = null;
+    while (seen === null || acked === null) {
+      const now = performance.now();
+      if (seen === null && reader.text().length > before) seen = now - t0;
+      if (acked === null && !writer.session.hasPending) acked = now - t0;
+      if (now - t0 > 10_000) throw new Error(`${label}: keystroke ${i} timed out`);
+      await turn();
+    }
+    if (i >= warmup) {
+      relay.push(seen);
+      ack.push(acked);
+    }
+    await sleep(gapMs);
+  }
+  const pct = (xs, p) => {
+    const sorted = [...xs].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+  };
+  const row = (xs) => ["p50", "p95", "p99", "max"].map((name, i) => `${name} ${pct(xs, [0.5, 0.95, 0.99, 1][i]).toFixed(2)}ms`).join("  ");
+  console.log(`LATENCY ${label} (${rounds} keystrokes)`);
+  console.log(`  seen by the other client: ${row(relay)}`);
+  console.log(`  acknowledged (stored):    ${row(ack)}`);
+  return { relay, ack };
+}
