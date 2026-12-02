@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as Y from "yjs";
 import {
-  check, client as cableClient, healthy, run, sleep, start, startAnycable, stop, type, verbose, waitFor,
+  check, client as cableClient, healthy, measureLatency, run, sleep, start, startAnycable, stop, type, verbose, waitFor,
 } from "./harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -375,6 +375,17 @@ async function grants() {
   check("and opened no document", !stored(keyOf(doomed)).exists);
 }
 
+// LATENCY=1: time keystrokes between two clients on one document.
+async function latency() {
+  console.log("\n--- Latency: one character at a time, A to B ---");
+  const post = await createPost("Latency");
+  const grant = await grantFor(post);
+  const a = (await client()).open({ grant });
+  const b = (await client()).open({ grant });
+  await Promise.all([a.session.whenSynced, b.session.whenSynced]);
+  await measureLatency(`loco + anycable-go WebSockets (${BACKEND})`, a, b);
+}
+
 await run(`yrby-client syncs with a Loco app (${BACKEND})`, async () => {
   try {
     await boot();
@@ -384,6 +395,7 @@ await run(`yrby-client syncs with a Loco app (${BACKEND})`, async () => {
     await compaction();
     await restart();
     await grants();
+    if (process.env.LATENCY) await latency();
   } finally {
     await stop("loco");
     if (!verbose) {

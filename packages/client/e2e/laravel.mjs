@@ -22,7 +22,7 @@ import path from "node:path";
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
 import { DocumentSessionStore, createLaravelConsumer } from "../dist/index.js";
-import { check, healthy, run, sleep, start, type, verbose, waitFor } from "./harness.mjs";
+import { check, healthy, measureLatency, run, sleep, start, type, verbose, waitFor } from "./harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, "../../../examples/laravel-demo");
@@ -222,6 +222,15 @@ await run(`yrby-client syncs with a Laravel Rust app (${BACKEND}, Reverb)`, asyn
 
   const forged = (await client("forged")).open("forged");
   await waitFor("a forged grant is refused", () => forged.session.state === "blocked" || forged.session.provider.status === "disconnected");
+
+  // LATENCY=1: time keystrokes between two clients on one document.
+  if (process.env.LATENCY) {
+    const timing = await grantFor(3);
+    const ta = (await client("ta")).open(timing);
+    const tb = (await client("tb")).open(timing);
+    await waitFor("the timing clients open", () => live(ta) && live(tb));
+    await measureLatency(`laravel HTTP + Reverb (${BACKEND})`, ta, tb);
+  }
 
   for (const c of clients) c.echo.disconnect();
 });
