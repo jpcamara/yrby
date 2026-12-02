@@ -34,9 +34,6 @@ module LaravelPageHelper
 
       // src/routes/web.rs: the body's route, and who may edit
       route.document("/posts/{post}/body", "body", PostPolicy::edit);
-
-      // src/routes/channels.rs: once, for every document
-      channel.documents();
     RUST
   end
 
