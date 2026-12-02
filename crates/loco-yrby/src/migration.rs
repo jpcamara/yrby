@@ -42,6 +42,7 @@ impl MigrationTrait for CreateYTables {
                 .col(ColumnDef::new(Alias::new("record_id")).big_integer().null())
                 .col(ColumnDef::new(Alias::new("name")).string().null())
                 .col(ColumnDef::new(Alias::new("state")).blob().null())
+                .col(ColumnDef::new(Alias::new("state_vector")).blob().null())
                 .col(
                     ColumnDef::new(Alias::new("created_at"))
                         .timestamp()
@@ -89,12 +90,6 @@ impl MigrationTrait for CreateYTables {
                 )
                 .col(ColumnDef::new(Alias::new("payload")).blob().not_null())
                 .col(
-                    ColumnDef::new(Alias::new("pending"))
-                        .boolean()
-                        .not_null()
-                        .default(false),
-                )
-                .col(
                     ColumnDef::new(Alias::new("created_at"))
                         .timestamp()
                         .not_null(),
@@ -109,10 +104,9 @@ impl MigrationTrait for CreateYTables {
         .await?;
         m.create_index(
             Index::create()
-                .name("index_y_document_updates_on_document_id_and_pending")
+                .name("index_y_document_updates_on_document_id")
                 .table(updates)
                 .col(Alias::new("document_id"))
-                .col(Alias::new("pending"))
                 .to_owned(),
         )
         .await

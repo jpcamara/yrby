@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use yrs::sync::{Message, SyncMessage};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::{Doc, ReadTxn, Transact, Update};
+use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
 
 use crate::grant::GrantSigner;
 use crate::protocol;
@@ -84,15 +84,12 @@ pub struct Opened {
     pub handshake: Value,
 }
 
-type GapHook = Arc<dyn Fn(&str) + Send + Sync>;
-
 /// yrby's sync loop. See the [module docs](self).
 pub struct DocumentEngine {
     store: Arc<dyn DocumentStore>,
     relay: Arc<dyn Relay>,
     authorizer: Arc<dyn DocumentAuthorizer>,
     max_frame_bytes: Option<usize>,
-    on_gap: Option<GapHook>,
 }
 
 // What a frame did, for the acknowledgment: only a recorded change is acked.
@@ -113,7 +110,6 @@ impl DocumentEngine {
             relay,
             authorizer,
             max_frame_bytes: Some(DEFAULT_MAX_FRAME_BYTES),
-            on_gap: None,
         }
     }
 
@@ -122,14 +118,6 @@ impl DocumentEngine {
     /// keep the cap above any legitimate update.
     pub fn max_frame_bytes(mut self, bytes: Option<usize>) -> Self {
         self.max_frame_bytes = bytes;
-        self
-    }
-
-    /// Called with the document key whenever a served document still holds a
-    /// causal gap (an update whose dependency has not arrived). Use it for a
-    /// metric, so a gap that never heals is visible.
-    pub fn on_gap(mut self, hook: impl Fn(&str) + Send + Sync + 'static) -> Self {
-        self.on_gap = Some(Arc::new(hook));
         self
     }
 
@@ -145,13 +133,14 @@ impl DocumentEngine {
             tracing::info!(name, "[yrby] subscription rejected");
             return Ok(None);
         };
-        // The opening handshake is also the gap-repair prompt: our SyncStep1
-        // asks the joining client for everything beyond the stored state,
-        // which includes whatever an open gap is waiting on.
-        let doc = self.load_doc(&key).await?;
-        let step1 =
-            Message::Sync(SyncMessage::SyncStep1(doc.transact().state_vector())).encode_v1();
-        self.observe_gap(&key, &doc);
+        // Our SyncStep1 asks the joining client for everything beyond the
+        // stored state. A store that can answers from its rows; otherwise the
+        // document is loaded.
+        let sv = match self.store.sync_state(&key).await? {
+            Some(sv) => StateVector::decode_v1(&sv)?,
+            None => self.load_doc(&key).await?.transact().state_vector(),
+        };
+        let step1 = Message::Sync(SyncMessage::SyncStep1(sv)).encode_v1();
         Ok(Some(Opened {
             key,
             handshake: envelope(&step1),
@@ -219,19 +208,6 @@ impl DocumentEngine {
         Ok(doc)
     }
 
-    fn observe_gap(&self, key: &str, doc: &Doc) {
-        if !protocol::has_pending(doc) {
-            return;
-        }
-        tracing::info!(
-            key,
-            "[yrby] causal gap present (pending until its dependency arrives)"
-        );
-        if let Some(hook) = &self.on_gap {
-            hook(key);
-        }
-    }
-
     async fn distribute(&self, key: &str, encoded: &str) -> Result<(), EngineError> {
         self.relay
             .relay(key, json!({ "update": encoded }).to_string())
@@ -252,14 +228,31 @@ impl DocumentEngine {
                 else {
                     return Ok(Outcome::Noop);
                 };
-                let doc = self.load_doc(key).await?;
-                // Full state, pending included, as Yjs' encodeStateAsUpdate
-                // does. A peer parks a pending struct and heals it the same way.
-                let update = doc.transact().encode_state_as_update_v1(&sv);
-                replies.push(envelope(
-                    &Message::Sync(SyncMessage::SyncStep2(update)).encode_v1(),
-                ));
-                self.observe_gap(key, &doc);
+                // From the stored rows when the store can, as several updates;
+                // otherwise from the loaded document: its full state, pending
+                // included, as Yjs' encodeStateAsUpdate does. A peer parks a
+                // pending struct and heals it the same way. The last part goes
+                // out as the SyncStep2 and the others as updates before it:
+                // a client counts itself synced at the SyncStep2, so it must
+                // already hold everything else. Updates apply in any order.
+                let parts = match self.store.sync_diff(key, &sv.encode_v1()).await? {
+                    Some(parts) => parts,
+                    None => vec![
+                        self.load_doc(key)
+                            .await?
+                            .transact()
+                            .encode_state_as_update_v1(&sv),
+                    ],
+                };
+                let last = parts.len().saturating_sub(1);
+                for (index, part) in parts.into_iter().enumerate() {
+                    let message = if index == last {
+                        SyncMessage::SyncStep2(part)
+                    } else {
+                        SyncMessage::Update(part)
+                    };
+                    replies.push(envelope(&Message::Sync(message).encode_v1()));
+                }
                 Ok(Outcome::Noop)
             }
             // A document change: record, then relay, then (in the caller) ack.

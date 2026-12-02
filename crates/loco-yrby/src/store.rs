@@ -8,7 +8,7 @@ use sea_orm::{
     ActiveValue::Set, ColumnTrait, DatabaseBackend, DatabaseConnection, EntityTrait,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, TransactionTrait,
 };
-use yrby_core::compaction::{self, CompactionPlan};
+use yrby_core::compaction::{self, Compaction};
 use yrby_core::store::{DocumentStore, StoreError};
 
 use crate::crypto::{self, DocumentCipher};
@@ -19,10 +19,11 @@ pub const DEFAULT_COMPACT_EVERY: u64 = 64;
 
 /// Documents in `y_documents` and `y_document_updates`.
 ///
-/// An append inserts one tail row. Once a document has `compact_every` clean
-/// (non-pending) rows, the append also compacts: it folds the tail into the
-/// snapshot under a row lock and deletes what it folded. Rows behind a causal
-/// gap stay, marked pending, and do not count toward the threshold.
+/// An append inserts one tail row. Once a document has `compact_every` rows,
+/// the append also compacts: under a row lock, it merges the snapshot with
+/// every row it read and deletes exactly those rows. A row past a causal gap
+/// is merged in, gap and all, and heals when the missing update arrives (see
+/// [`yrby_core::compaction`]).
 #[derive(Clone)]
 pub struct SeaOrmStore {
     db: DatabaseConnection,
@@ -202,10 +203,10 @@ impl SeaOrmStore {
         }
 
         let (cipher, sealer) = (self.cipher.clone(), self.sealer(&key));
-        let CompactionPlan {
+        let Compaction {
             state: new_state,
+            state_vector,
             delete,
-            quarantine,
         } = tokio::task::spawn_blocking(move || {
             let cipher = cipher.as_ref();
             let state = state.map(|s| crypto::open(cipher, &key, s)).transpose()?;
@@ -213,47 +214,46 @@ impl SeaOrmStore {
                 .into_iter()
                 .map(|(id, payload)| Ok((id, crypto::open(cipher, &key, payload)?)))
                 .collect::<Result<Vec<_>, StoreError>>()?;
-            let mut plan = compaction::plan(state.as_deref(), &rows)?;
+            let mut compacted = compaction::compact(state.as_deref(), &rows)?;
             if let Some(sealer) = sealer {
-                plan.state = plan.state.map(|s| sealer.seal(&key, &s));
+                compacted.state = sealer.seal(&key, &compacted.state);
             }
-            Ok::<_, StoreError>(plan)
+            Ok::<_, StoreError>(compacted)
         })
         .await??;
 
-        if let Some(new_state) = new_state {
-            documents::Entity::update_many()
-                .col_expr(documents::Column::State, new_state.into())
-                .col_expr(documents::Column::UpdatedAt, now().into())
-                .filter(documents::Column::Id.eq(document_id))
-                .exec(&txn)
-                .await?;
-        }
-        if !delete.is_empty() {
-            updates::Entity::delete_many()
-                .filter(updates::Column::Id.is_in(delete))
-                .exec(&txn)
-                .await?;
-        }
-        if !quarantine.is_empty() {
-            updates::Entity::update_many()
-                .col_expr(updates::Column::Pending, true.into())
-                .filter(updates::Column::Id.is_in(quarantine))
-                .exec(&txn)
-                .await?;
-        }
+        documents::Entity::update_many()
+            .col_expr(documents::Column::State, new_state.into())
+            .col_expr(documents::Column::StateVector, state_vector.into())
+            .col_expr(documents::Column::UpdatedAt, now().into())
+            .filter(documents::Column::Id.eq(document_id))
+            .exec(&txn)
+            .await?;
+        updates::Entity::delete_many()
+            .filter(updates::Column::Id.is_in(delete))
+            .exec(&txn)
+            .await?;
         txn.commit().await?;
         Ok(())
     }
 }
 
-#[async_trait]
-impl DocumentStore for SeaOrmStore {
-    async fn load(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+/// A document's rows, decrypted: the tail read first, then the snapshot.
+#[derive(Default)]
+struct Stored {
+    tail: Vec<Vec<u8>>,
+    state: Option<Vec<u8>>,
+    state_vector: Option<Vec<u8>>,
+}
+
+impl SeaOrmStore {
+    /// Read the tail, then the snapshot (see [`compaction::merged_state`] for
+    /// why that order), decrypted. `with_state: false` skips the snapshot's
+    /// bytes when only its state vector is needed.
+    async fn read(&self, key: &str, with_state: bool) -> Result<Option<Stored>, StoreError> {
         let Some(id) = self.document_id(key).await? else {
             return Ok(None);
         };
-        // Tail first, then the snapshot: see compaction::merged_state.
         let tail: Vec<Vec<u8>> = updates::Entity::find()
             .select_only()
             .column(updates::Column::Payload)
@@ -262,24 +262,85 @@ impl DocumentStore for SeaOrmStore {
             .into_tuple()
             .all(&self.db)
             .await?;
-        let state: Option<Vec<u8>> = documents::Entity::find_by_id(id)
+        let (state, state_vector): (Option<Vec<u8>>, Option<Vec<u8>>) = documents::Entity::find_by_id(id)
             .select_only()
-            .column(documents::Column::State)
-            .into_tuple::<Option<Vec<u8>>>()
+            .column_as(
+                if with_state {
+                    sea_orm::sea_query::Expr::col(documents::Column::State)
+                } else {
+                    // Only whether a snapshot exists, for a row with no
+                    // stored state vector.
+                    sea_orm::sea_query::SimpleExpr::Custom(
+                        "CASE WHEN state IS NULL OR state_vector IS NOT NULL THEN NULL ELSE state END".into(),
+                    )
+                },
+                "state",
+            )
+            .column(documents::Column::StateVector)
+            .into_tuple()
             .one(&self.db)
             .await?
-            .flatten();
+            .unwrap_or_default();
         let (cipher, key) = (self.cipher.clone(), key.to_string());
         tokio::task::spawn_blocking(move || {
             let cipher = cipher.as_ref();
-            let state = state.map(|s| crypto::open(cipher, &key, s)).transpose()?;
-            let tail = tail
-                .into_iter()
-                .map(|p| crypto::open(cipher, &key, p))
-                .collect::<Result<Vec<_>, _>>()?;
-            compaction::merged_state(state.as_deref(), &tail)
+            Ok(Some(Stored {
+                state: state.map(|s| crypto::open(cipher, &key, s)).transpose()?,
+                tail: tail
+                    .into_iter()
+                    .map(|p| crypto::open(cipher, &key, p))
+                    .collect::<Result<Vec<_>, _>>()?,
+                state_vector,
+            }))
         })
         .await?
+    }
+}
+
+#[async_trait]
+impl DocumentStore for SeaOrmStore {
+    async fn load(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let Some(stored) = self.read(key, true).await? else {
+            return Ok(None);
+        };
+        tokio::task::spawn_blocking(move || {
+            compaction::merged_state(stored.state.as_deref(), &stored.tail)
+        })
+        .await?
+    }
+
+    async fn sync_state(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let Some(stored) = self.read(key, false).await? else {
+            return Ok(Some(compaction::sync_state(None, &[])?));
+        };
+        // A snapshot compacted before the state_vector column existed has its
+        // state vector read from its bytes.
+        let state_vector = match (stored.state_vector, stored.state) {
+            (Some(sv), _) => Some(sv),
+            (None, Some(state)) => Some(yrby_core::protocol::state_vector_of(&state)?),
+            (None, None) => None,
+        };
+        Ok(Some(
+            tokio::task::spawn_blocking(move || {
+                compaction::sync_state(state_vector.as_deref(), &stored.tail)
+            })
+            .await??,
+        ))
+    }
+
+    async fn sync_diff(
+        &self,
+        key: &str,
+        state_vector: &[u8],
+    ) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        let stored = self.read(key, true).await?.unwrap_or_default();
+        let state_vector = state_vector.to_vec();
+        Ok(Some(
+            tokio::task::spawn_blocking(move || {
+                compaction::sync_diff(stored.state.as_deref(), &stored.tail, &state_vector)
+            })
+            .await??,
+        ))
     }
 
     async fn append(&self, key: &str, update: &[u8]) -> Result<(), StoreError> {
@@ -290,7 +351,6 @@ impl DocumentStore for SeaOrmStore {
                 Some(sealer) => sealer.seal(key, update),
                 None => update.to_vec(),
             }),
-            pending: Set(false),
             created_at: Set(now()),
             ..Default::default()
         };
@@ -298,14 +358,12 @@ impl DocumentStore for SeaOrmStore {
             .exec_without_returning(&self.db)
             .await?;
 
-        // The trigger is at-or-over (concurrent appends can jump past it) and
-        // counts clean rows only, so a quarantined gap does not retrigger it.
-        let clean = updates::Entity::find()
+        // The trigger is at-or-over: concurrent appends can jump past it.
+        let rows = updates::Entity::find()
             .filter(updates::Column::DocumentId.eq(id))
-            .filter(updates::Column::Pending.eq(false))
             .count(&self.db)
             .await?;
-        if clean >= self.compact_every {
+        if rows >= self.compact_every {
             // The update is already durable, so the append has succeeded. A
             // failed compaction only leaves the tail longer; the next append
             // over the threshold tries again.

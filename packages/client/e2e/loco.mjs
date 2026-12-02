@@ -88,10 +88,10 @@ function openValue(key, value) {
   return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]);
 }
 function stored(key) {
-  const [doc] = sql(`SELECT id, ${hex("state")} AS state, record_type, record_id, name
+  const [doc] = sql(`SELECT id, ${hex("state")} AS state, ${hex("state_vector")} AS state_vector, record_type, record_id, name
                      FROM y_documents WHERE key = ${quote(key)}`);
-  if (!doc) return { exists: false, state: false, clean: 0, pending: 0, text: "", raw: [] };
-  const tail = sql(`SELECT ${hex("payload")} AS payload, pending FROM y_document_updates
+  if (!doc) return { exists: false, state: false, tail: 0, text: "", raw: [] };
+  const tail = sql(`SELECT ${hex("payload")} AS payload FROM y_document_updates
                     WHERE document_id = ${doc.id} ORDER BY id`);
   const raw = [doc.state, ...tail.map((row) => row.payload)].filter(Boolean).map((h) => Buffer.from(h, "hex"));
   const ydoc = new Y.Doc();
@@ -100,8 +100,8 @@ function stored(key) {
     exists: true,
     binding: [doc.record_type, Number(doc.record_id), doc.name],
     state: !!doc.state,
-    clean: tail.filter((row) => !row.pending).length,
-    pending: tail.filter((row) => row.pending).length,
+    stateVector: doc.state_vector ? Buffer.from(doc.state_vector, "hex") : null,
+    tail: tail.length,
     text: ydoc.getText("content").toString(),
     raw,
   };
@@ -255,7 +255,7 @@ async function persisted() {
   check("y_documents has the document under its key", row.exists);
   check("the stored document, decrypted, matches the clients", row.text === a.text());
   check("every stored value is encrypted, and no plaintext is on disk", encryptedAtRest(row, "hello from A"));
-  check("below the threshold it is all tail", !row.state && row.clean >= 2);
+  check("below the threshold it is all tail", !row.state && row.tail >= 2);
   check(`the document is bound to its post (Post, ${post.id}, body)`,
     JSON.stringify(row.binding) === JSON.stringify(["Post", post.id, "body"]));
 
@@ -294,8 +294,8 @@ async function compaction() {
 
   const row = stored(key);
   check("the snapshot (y_documents.state) was written", row.state);
-  check(`the tail was folded: ${row.clean} clean rows left, under ${COMPACT_EVERY}`, row.clean < COMPACT_EVERY);
-  check("nothing is quarantined", row.pending === 0);
+  check(`the tail was folded: ${row.tail} rows left, under ${COMPACT_EVERY}`, row.tail < COMPACT_EVERY);
+  check("the snapshot's state vector is stored for the handshake", row.stateVector?.length > 1);
   check("the snapshot is encrypted too", encryptedAtRest(row, `[${total - 1}]`));
   check("snapshot plus tail is exactly the document", row.text === a.text());
   const missing = [...Array(total).keys()].filter((i) => !row.text.includes(`[${i}]`));

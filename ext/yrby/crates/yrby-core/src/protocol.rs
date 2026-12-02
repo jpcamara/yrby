@@ -133,10 +133,10 @@ mod tests {
         let doc = Doc::new();
         let text = doc.get_or_insert_text("content");
         text.insert(&mut doc.transact_mut(), 0, content);
-        let update = doc
-            .transact()
-            .encode_state_as_update_v1(&yrs::StateVector::default());
-        update
+        // Edition 2024 drops the transaction before `doc`, so the tail
+        // expression borrows safely.
+        doc.transact()
+            .encode_state_as_update_v1(&yrs::StateVector::default())
     }
 
     fn update_frame(content: &str) -> Vec<u8> {

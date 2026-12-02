@@ -57,6 +57,16 @@ impl DocumentStore for Flaky {
         }
         self.inner.append(key, update).await
     }
+    async fn sync_state(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        self.inner.sync_state(key).await
+    }
+    async fn sync_diff(
+        &self,
+        key: &str,
+        state_vector: &[u8],
+    ) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        self.inner.sync_diff(key, state_vector).await
+    }
 }
 
 struct Harness {
@@ -64,7 +74,6 @@ struct Harness {
     memory: Arc<MemoryStore>,
     store: Arc<Flaky>,
     broadcasts: Arc<Recorder>,
-    gaps: Arc<Mutex<Vec<String>>>,
     identifier: String,
 }
 
@@ -80,15 +89,12 @@ impl Harness {
             sent: Mutex::default(),
             fail: AtomicBool::new(false),
         });
-        let gaps = Arc::new(Mutex::new(Vec::new()));
-        let seen = gaps.clone();
         let channel = DocumentChannel::new(
             store.clone(),
             broadcasts.clone(),
             Arc::new(GrantSigner::new(SECRET)),
         )
-        .max_frame_bytes(Some(1024))
-        .on_gap(move |key| seen.lock().unwrap().push(key.to_string()));
+        .max_frame_bytes(Some(1024));
         let grant = GrantSigner::new(SECRET).sign("doc-1", "body", 60);
         let identifier = identifier(&grant, "body");
         Self {
@@ -96,7 +102,6 @@ impl Harness {
             memory,
             store,
             broadcasts,
-            gaps,
             identifier,
         }
     }
@@ -367,7 +372,7 @@ async fn rejects_a_message_without_an_authorized_subscription() {
 }
 
 #[tokio::test]
-async fn reports_a_causal_gap_at_subscribe() {
+async fn serves_a_stored_gap_and_heals_it() {
     let h = Harness::new();
     // Two edits by one client; store only the second, so it waits on the first.
     let doc = Doc::new();
@@ -384,13 +389,14 @@ async fn reports_a_causal_gap_at_subscribe() {
     };
     h.memory.append("doc-1", &second).await.unwrap();
     h.subscribe(&h.identifier).await;
-    assert_eq!(*h.gaps.lock().unwrap(), vec!["doc-1"]);
+    // A joining client is served the stored gap as it is, to park and heal.
+    let step1 = Message::Sync(SyncMessage::SyncStep1(Default::default())).encode_v1();
+    let reply = h.send(json!({ "update": b64(&step1) })).await;
+    assert!(!messages(&reply).is_empty(), "the stored update is served");
 
     // The dependency arrives and the gap heals.
     let frame = Message::Sync(SyncMessage::Update(first)).encode_v1();
     h.send(json!({ "update": b64(&frame), "id": 1 })).await;
     let state = h.memory.load("doc-1").await.unwrap().unwrap();
     assert_eq!(text_of(&state), "ab");
-    h.subscribe(&h.identifier).await;
-    assert_eq!(h.gaps.lock().unwrap().len(), 1, "no gap once healed");
 }

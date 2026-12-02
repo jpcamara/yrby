@@ -11,6 +11,7 @@ use sea_orm::{
 use sea_orm_migration::{MigrationTrait, MigratorTrait};
 use yrby_core::store::DocumentStore;
 use yrs::updates::decoder::Decode;
+use yrs::updates::encoder::Encode;
 use yrs::{Doc, GetString, ReadTxn, Text, Transact, Update};
 
 struct Migrator;
@@ -98,24 +99,20 @@ fn has_pending(state: &[u8]) -> bool {
     txn.store().pending_update().is_some() || txn.store().pending_ds().is_some()
 }
 
-async fn rows(db: &DatabaseConnection, key: &str) -> (u64, u64, bool) {
+/// The document's tail rows, and whether it has a snapshot.
+async fn rows(db: &DatabaseConnection, key: &str) -> (u64, bool) {
     let doc = documents::Entity::find()
         .filter(documents::Column::Key.eq(key))
         .one(db)
         .await
         .unwrap()
         .unwrap();
-    let count = |pending: bool| {
-        updates::Entity::find()
-            .filter(updates::Column::DocumentId.eq(doc.id))
-            .filter(updates::Column::Pending.eq(pending))
-            .count(db)
-    };
-    (
-        count(false).await.unwrap(),
-        count(true).await.unwrap(),
-        doc.state.is_some(),
-    )
+    let tail = updates::Entity::find()
+        .filter(updates::Column::DocumentId.eq(doc.id))
+        .count(db)
+        .await
+        .unwrap();
+    (tail, doc.state.is_some())
 }
 
 #[tokio::test]
@@ -131,7 +128,7 @@ async fn appends_and_loads() {
     assert_eq!(text(&state), "hello, world");
     assert_eq!(
         rows(&db, "post/1/body").await,
-        (3, 0, false),
+        (3, false),
         "below the threshold: tail only"
     );
     assert_eq!(
@@ -152,7 +149,7 @@ async fn compacts_the_tail_into_the_snapshot_at_the_threshold() {
     }
     assert_eq!(
         rows(&db, "doc").await,
-        (0, 0, true),
+        (0, true),
         "the fourth append compacted everything"
     );
     assert_eq!(text(&store.load("doc").await.unwrap().unwrap()), "abcd");
@@ -162,7 +159,7 @@ async fn compacts_the_tail_into_the_snapshot_at_the_threshold() {
     }
     assert_eq!(
         rows(&db, "doc").await,
-        (2, 0, true),
+        (2, true),
         "snapshot plus a new tail"
     );
     assert_eq!(text(&store.load("doc").await.unwrap().unwrap()), "abcdef");
@@ -181,19 +178,19 @@ async fn tolerates_duplicate_appends() {
 }
 
 #[tokio::test]
-async fn quarantines_a_gap_and_heals_it_when_the_dependency_arrives() {
+async fn keeps_a_gap_in_the_snapshot_and_heals_it_when_the_dependency_arrives() {
     let (db, _dir) = database(1).await;
     let store = SeaOrmStore::new(db.clone()).compact_every(2);
     let x = edits(1, &["x1", "x2"]); // x2 depends on x1
-    let y = edits(2, &["y1", "y2", "y3"]);
+    let y = edits(2, &["y1", "y2"]);
 
-    // x2 arrives without x1: a causal gap.
+    // x2 arrives without x1: a causal gap. Compaction merges it in anyway.
     store.append("doc", &x[1]).await.unwrap();
-    store.append("doc", &y[0]).await.unwrap(); // second clean row: compacts
+    store.append("doc", &y[0]).await.unwrap(); // second row: compacts
     assert_eq!(
         rows(&db, "doc").await,
-        (0, 1, true),
-        "y1 folded, x2 quarantined"
+        (0, true),
+        "nothing waits in the tail"
     );
     let served = store.load("doc").await.unwrap().unwrap();
     assert_eq!(text(&served), "y1", "the gapped edit stays invisible");
@@ -202,17 +199,9 @@ async fn quarantines_a_gap_and_heals_it_when_the_dependency_arrives() {
         "but travels to clients as pending, to heal there"
     );
 
-    // Pending rows do not count toward the threshold.
-    store.append("doc", &y[1]).await.unwrap();
-    assert_eq!(rows(&db, "doc").await, (1, 1, true));
-
-    // x1 arrives: the next compaction folds everything.
+    // x1 arrives and the document heals.
     store.append("doc", &x[0]).await.unwrap();
-    assert_eq!(
-        rows(&db, "doc").await,
-        (0, 0, true),
-        "the gap healed and nothing is left"
-    );
+    store.append("doc", &y[1]).await.unwrap();
     let healed = store.load("doc").await.unwrap().unwrap();
     assert!(!has_pending(&healed));
     let content = text(&healed);
@@ -220,9 +209,82 @@ async fn quarantines_a_gap_and_heals_it_when_the_dependency_arrives() {
         content.contains("x1x2") && content.contains("y1y2"),
         "{content}"
     );
+}
 
-    store.append("doc", &y[2]).await.unwrap();
-    assert!(text(&store.load("doc").await.unwrap().unwrap()).contains("y1y2y3"));
+/// A client's view after the stored-row handshake: its state vector, then
+/// every part of the diff applied.
+fn synced(start: &[Vec<u8>], parts: &[Vec<u8>]) -> String {
+    let doc = Doc::new();
+    for update in start.iter().chain(parts) {
+        doc.transact_mut()
+            .apply_update(Update::decode_v1(update).unwrap())
+            .unwrap();
+    }
+    let text = doc.get_or_insert_text("t");
+    text.get_string(&doc.transact())
+}
+
+fn state_vector(updates: &[Vec<u8>]) -> Vec<u8> {
+    let doc = Doc::new();
+    for update in updates {
+        doc.transact_mut()
+            .apply_update(Update::decode_v1(update).unwrap())
+            .unwrap();
+    }
+    doc.transact().state_vector().encode_v1()
+}
+
+#[tokio::test]
+async fn answers_the_handshake_from_the_stored_rows() {
+    let (db, _dir) = database(1).await;
+    let store = SeaOrmStore::new(db.clone()).compact_every(3);
+    let x = edits(1, &["a", "b", "c", "d"]);
+    for update in &x {
+        store.append("doc", update).await.unwrap();
+    }
+    assert_eq!(rows(&db, "doc").await, (1, true), "a snapshot and a tail");
+
+    // SyncStep1: the stored state vector extended by the tail.
+    let sv = store.sync_state("doc").await.unwrap().unwrap();
+    assert_eq!(sv, state_vector(&x));
+
+    // A new client gets everything; one that has "a" gets the rest.
+    let empty = state_vector(&[]);
+    let parts = store.sync_diff("doc", &empty).await.unwrap().unwrap();
+    assert_eq!(synced(&[], &parts), "abcd");
+    let parts = store
+        .sync_diff("doc", &state_vector(&x[..1]))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(synced(&x[..1], &parts), "abcd");
+
+    // A document with nothing stored.
+    let parts = store.sync_diff("none", &empty).await.unwrap().unwrap();
+    assert_eq!(synced(&[], &parts), "");
+    assert_eq!(store.sync_state("none").await.unwrap(), Some(vec![0]));
+}
+
+#[tokio::test]
+async fn answers_the_handshake_for_an_encrypted_document() {
+    let (db, _dir) = database(1).await;
+    let store = SeaOrmStore::new(db.clone())
+        .compact_every(2)
+        .encryption(cipher());
+    let x = edits(1, &["secret", " text", "!"]);
+    for update in &x {
+        store.append("doc", update).await.unwrap();
+    }
+    assert_eq!(
+        store.sync_state("doc").await.unwrap().unwrap(),
+        state_vector(&x)
+    );
+    let parts = store
+        .sync_diff("doc", &state_vector(&[]))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(synced(&[], &parts), "secret text!");
 }
 
 #[tokio::test]
@@ -264,10 +326,9 @@ async fn concurrent_appends_lose_nothing() {
             );
         }
     }
-    let (clean, pending, snapshot) = rows(&db, "doc").await;
+    let (tail, snapshot) = rows(&db, "doc").await;
     assert!(snapshot, "compaction ran");
-    assert_eq!(pending, 0);
-    assert!(clean < 200, "the tail was compacted ({clean} rows left)");
+    assert!(tail < 200, "the tail was compacted ({tail} rows left)");
 }
 
 #[tokio::test]
@@ -326,7 +387,7 @@ async fn racing_compactions_lose_nothing() {
         lost.len(),
         &lost[..lost.len().min(5)]
     );
-    assert_eq!(rows(&db, "race").await, (0, 0, true));
+    assert_eq!(rows(&db, "race").await, (0, true));
 }
 
 fn cipher() -> loco_yrby::DocumentCipher {
@@ -362,7 +423,7 @@ async fn encrypts_state_and_updates_at_rest() {
         store.append("doc", &update).await.unwrap();
     }
     // Four appends compacted into the snapshot; the fifth is in the tail.
-    assert_eq!(rows(&db, "doc").await, (1, 0, true));
+    assert_eq!(rows(&db, "doc").await, (1, true));
     assert_eq!(
         text(&store.load("doc").await.unwrap().unwrap()),
         "top secret plans here!"
@@ -398,7 +459,7 @@ async fn turns_encryption_on_for_existing_documents() {
     );
     // The fourth append compacts plaintext and encrypted rows into an encrypted snapshot.
     encrypted.append("doc", &updates[3]).await.unwrap();
-    assert_eq!(rows(&db, "doc").await, (0, 0, true));
+    assert_eq!(rows(&db, "doc").await, (0, true));
     assert!(
         raw_values(&db, "doc")
             .await

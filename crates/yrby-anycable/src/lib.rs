@@ -82,12 +82,6 @@ impl DocumentChannel {
         self.engine = self.engine.max_frame_bytes(bytes);
         self
     }
-
-    /// See [`DocumentEngine::on_gap`].
-    pub fn on_gap(mut self, hook: impl Fn(&str) + Send + Sync + 'static) -> Self {
-        self.engine = self.engine.on_gap(hook);
-        self
-    }
 }
 
 #[async_trait]

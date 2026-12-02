@@ -175,8 +175,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         awareness: AtomicUsize::new(0),
     });
     let channel =
-        DocumentChannel::new(store.clone(), broadcaster.clone(), Arc::new(signer.clone()))
-            .on_gap(|key| tracing::warn!(key, "document has an open causal gap"));
+        DocumentChannel::new(store.clone(), broadcaster.clone(), Arc::new(signer.clone()));
     let cable = Cable::new().channel(CHANNEL_NAME, channel);
 
     let demo = Demo {

@@ -18,6 +18,10 @@ pub mod documents {
         pub name: Option<String>,
         #[sea_orm(column_type = "Blob", nullable)]
         pub state: Option<Vec<u8>>,
+        /// The snapshot's state vector, for the sync handshake. Never
+        /// encrypted: it holds client ids and clocks, no content.
+        #[sea_orm(column_type = "Blob", nullable)]
+        pub state_vector: Option<Vec<u8>>,
         pub created_at: DateTime,
         pub updated_at: DateTime,
     }
@@ -40,8 +44,6 @@ pub mod updates {
         pub document_id: i64,
         #[sea_orm(column_type = "Blob")]
         pub payload: Vec<u8>,
-        /// Quarantined behind a causal gap, until its dependency arrives.
-        pub pending: bool,
         pub created_at: DateTime,
     }
 

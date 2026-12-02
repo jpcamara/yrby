@@ -400,8 +400,7 @@ impl Initializer for YrbyInitializer {
         }) {
             broadcaster = broadcaster.with_key(key);
         }
-        let channel = DocumentChannel::new(Arc::new(store), Arc::new(broadcaster), authorizer)
-            .on_gap(|key| tracing::warn!(key, "[yrby] document has an open causal gap"));
+        let channel = DocumentChannel::new(Arc::new(store), Arc::new(broadcaster), authorizer);
         let cable = Cable::new()
             .authenticator(settings.login(ctx))
             .channel(CHANNEL_NAME, channel);
