@@ -1,5 +1,5 @@
 <% content_for :title, "yrby-laravel: collaborative editing for Laravel Rust" %>
-<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line for a route your policy guards, and one call in the browser. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
+<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line for a route your policy guards, and one React hook in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
 <% content_for :canonical, canonical_url("/laravel") %>
 
 <section class="pt-6 pb-14 sm:pt-14">
@@ -13,7 +13,7 @@
     <code>yrby-laravel</code> lets several people edit the same document in
     a Laravel Rust app and see each other's text and cursors as they go. You
     register a provider, give the document a route that your policy guards,
-    and make one call in the browser.
+    and call one hook in the page.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     It follows the same rules as yrby's Ruby gems, because both run the same
@@ -42,8 +42,9 @@
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
     A document is a route in your app. The browser sends every change to
     it, and you guard it the way you guard any route: with the session and a
-    policy. The model says it has documents, and the route and its channel
-    each name the policy method that decides who may edit:
+    policy. The model says it has documents, the route names the policy
+    method that decides who may edit, and one line in your channel list
+    covers every document you add:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_setup %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
@@ -57,8 +58,10 @@
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     The document is named after the record, so the body of post 42 is
     <code>post/42/body</code>, and its changes go out on the private channel
-    <code>yrby.post.42.body</code>. Laravel checks the policy each time
-    someone subscribes to it. Someone already connected who loses access
+    <code>yrby.post.42.body</code>. The route declares that channel with the
+    same policy, and Laravel checks it each time someone subscribes. If the
+    channel line is missing, the route says so instead of quietly saving
+    what nobody else will see. Someone already connected who loses access
     keeps receiving other people's changes until their socket reconnects or
     they try to write.
   </p>
@@ -71,12 +74,14 @@
 
 <section class="border-t border-zinc-800/70 py-14">
   <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
-    One call in the browser.
+    One hook in the page.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    <code>openDocument</code> takes the URL of the document's route and your
-    Laravel Echo instance. It opens the document, sends each change to the
-    route, and tells everyone else who this person is. It gives back a Yjs
+    A new Laravel Rust app is Inertia and React, with Echo set up by
+    <code>configureEcho</code>. <code>useDocument</code> takes the URL of the
+    document's route. It opens the document when the component mounts,
+    closes it when the component leaves, sends each change to the route,
+    and tells everyone else who this person is. It gives back a Yjs
     document, so any editor with a Yjs binding works. This is Tiptap:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_browser %></div>
@@ -86,7 +91,9 @@
     the same package the Rails gems use, with a small layer for Echo. The
     requests carry your session cookie and Laravel's CSRF token, and Echo
     authorizes the channel with the same two. If the app refuses a request,
-    the document stops syncing and <code>onRefused</code> is called.
+    the document stops syncing and <code>refused</code> holds the status.
+    Outside React, <code>openDocument</code> does the same from plain
+    JavaScript.
   </p>
 </section>
 

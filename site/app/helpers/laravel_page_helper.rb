@@ -29,17 +29,14 @@ module LaravelPageHelper
   # The longer samples, with syntax highlighting.
   def sample_laravel_setup
     code_block "rust", <<~RUST
-      // src/models.rs: a post has documents
+      // src/models/post.rs: a post has documents
       impl Collaborative for Post {}
 
-      // src/routes.rs: the body's route and its channel
-      pub fn web(route: &mut Router) {
-          route.document("/posts/{post}/body", "body", PostPolicy::edit);
-      }
+      // src/routes/web.rs: the body's route, and who may edit
+      route.document("/posts/{post}/body", "body", PostPolicy::edit);
 
-      pub fn channels(channel: &mut Channels) {
-          channel.document("body", PostPolicy::edit);
-      }
+      // src/routes/channels.rs: once, for every document
+      channel.documents();
     RUST
   end
 
@@ -74,20 +71,27 @@ module LaravelPageHelper
   end
 
   def sample_laravel_browser
-    code_block "js", <<~JS
-      import { openDocument } from "yrby-laravel";
+    code_block "js", <<~TSX
+      import { useDocument } from "yrby-laravel/react";
 
-      const user = { name: "Ada", color: "#2563eb" };
-      const { doc, provider } = openDocument(`/posts/${postId}/body`, { echo, user });
+      export default function Post({ post, user }) {
+        const { document, refused } = useDocument(`/posts/${post.id}/body`, { user });
 
-      const editor = new Editor({
-        element,
-        extensions: [
-          StarterKit.configure({ undoRedo: false }),
-          Collaboration.configure({ document: doc }),
-          CollaborationCaret.configure({ provider, user }),
-        ],
-      });
-    JS
+        // null until the document has caught up with the server
+        return document && <Editor document={document} user={user} editable={!refused} />;
+      }
+
+      function Editor({ document, user, editable }) {
+        const editor = useEditor({
+          editable,
+          extensions: [
+            StarterKit.configure({ undoRedo: false }),
+            Collaboration.configure({ document: document.doc }),
+            CollaborationCaret.configure({ provider: document.provider, user }),
+          ],
+        }, [document]);
+        return <EditorContent editor={editor} />;
+      }
+    TSX
   end
 end
