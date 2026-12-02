@@ -84,6 +84,34 @@ module LaravelPageHelper
     RUST
   end
 
+  def sample_laravel_relationship
+    code_block "rust", <<~RUST
+      // Every model in this app that has yrby documents.
+      #[morph]
+      pub enum Documented {
+          Post(Post),
+      }
+
+      // A row of yrby's y_documents table, as a model of your own.
+      #[model(table = "y_documents")]
+      pub struct Document {
+          pub id: i64,
+          pub key: String,
+          pub record_type: Option<MorphType<Documented>>,
+          pub record_id: Option<i64>,
+          pub name: Option<String>,
+          pub created_at: Timestamp,
+          pub updated_at: Timestamp,
+          #[morph_to]
+          pub record: MorphTo<Option<Documented>>,
+      }
+
+      // On Post:
+      #[morph_many(Document::record)]
+      pub documents: MorphMany<Document>,
+    RUST
+  end
+
   def sample_laravel_env
     code_block "bash", <<~ENV
       # .env
