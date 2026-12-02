@@ -22,6 +22,18 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_includes response.headers["cache-control"], "public"
   end
 
+  test "the laravel page renders its samples and is cacheable" do
+    get "/laravel"
+
+    assert_response :success
+    assert_includes response.body, "Collaborative editing for Laravel Rust"
+    assert_includes response.body, "YrbyServiceProvider"
+    assert_includes response.body, "grant_for"
+    assert_includes response.body, "openDocument"
+    assert_includes response.body, %(<link rel="canonical" href="https://yrby.example.com/laravel">)
+    assert_includes response.headers["cache-control"], "public"
+  end
+
   test "the home page has canonical, Open Graph, and JSON-LD tags" do
     get "/"
 

@@ -5,6 +5,8 @@ class PagesController < ApplicationController
 
   def lexxy; end
 
+  def laravel; end
+
   private
 
   def cache_page
