@@ -1,5 +1,5 @@
 <% content_for :title, "yrby-laravel: collaborative editing for Laravel Rust" %>
-<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, a grant route your policies control, and one call in the browser. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
+<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, a route your policies guard, and one call in the browser. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
 <% content_for :canonical, canonical_url("/laravel") %>
 
 <section class="pt-6 pb-14 sm:pt-14">
@@ -12,8 +12,8 @@
     is Laravel's full-stack framework for Rust.
     <code>yrby-laravel</code> lets several people edit the same document in
     a Laravel Rust app and see each other's text and cursors as they go. You
-    register a provider, add a route that hands out grants, and make one call
-    in the browser.
+    register a provider, add a route for the document that your policy
+    guards, and make one call in the browser.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     It follows the same rules as yrby's Ruby gems, because both run the same
@@ -29,7 +29,7 @@
   </div>
 
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    The provider adds two routes and a migration for two tables. Laravel Rust
+    The provider adds a migration for two tables. Laravel Rust
     is in beta and yrby-laravel isn't on crates.io or npm yet, so it installs
     from its repository.
   </p>
@@ -40,25 +40,29 @@
     Your policies decide who edits.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    A grant lets a page open one document for a limited time. Your app hands
-    them out from a route of its own, with the authorization it already has.
-    A guest gets a <code>401</code> here, and someone the policy refuses gets
-    a <code>403</code>:
+    A document is a route in your app. The browser sends every change to
+    it, and you guard it the way you guard any route: with the session and a
+    policy. A guest gets a <code>401</code> here, and someone the policy
+    refuses gets a <code>403</code>:
   </p>
-  <div class="mt-5 max-w-2xl"><%= sample_laravel_grant %></div>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_route %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    <code>grant_for</code> names the document after the record, so the body
+    Every change goes through that check, so there are no tokens to issue or
+    expire. Someone who loses access while their page is open has their next
+    keystroke refused: it isn't saved and nobody else receives it. The check
+    added about a millisecond per change when measured.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    <code>sync_for</code> names the document after the record, so the body
     of post 42 is <code>post/42/body</code>, and its changes go out on the
     private channel <code>yrby.post.42.body</code>. You authorize that channel
     like any other Laravel channel, with the record and the user:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_channel %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    Laravel runs the callback each time someone subscribes, so a person who
-    loses access is refused the next time they join. Someone already
-    connected keeps receiving changes until their socket reconnects, and can
-    keep sending them until their grant expires, so keep grants short if that
-    matters.
+    Laravel runs the callback each time someone subscribes. Someone already
+    connected who loses access keeps receiving other people's changes until
+    their socket reconnects or they try to write.
   </p>
 </section>
 
@@ -67,19 +71,19 @@
     One call in the browser.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    <code>openDocument</code> takes the URL of your grant route and your
-    Laravel Echo instance. It fetches the grant, opens the document, renews
-    the grant when it expires, and tells everyone else who this person is.
-    It gives back a Yjs document, so any editor with a Yjs binding works.
-    This is Tiptap:
+    <code>openDocument</code> takes the URL of the document's route and your
+    Laravel Echo instance. It opens the document, sends each change to the
+    route, and tells everyone else who this person is. It gives back a Yjs
+    document, so any editor with a Yjs binding works. This is Tiptap:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_browser %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     The browser side is
     <%= link_to "yrby-client", doc_path("javascript-client"), class: "text-accent underline decoration-rose-400/40 underline-offset-2" %>,
-    the same package the Rails gems use, with a small layer for Echo. Echo
-    authorizes the channel with your session cookie and the CSRF token in the
-    page's <code>csrf-token</code> meta tag.
+    the same package the Rails gems use, with a small layer for Echo. The
+    requests carry your session cookie and Laravel's CSRF token, and Echo
+    authorizes the channel with the same two. If the app refuses a request,
+    the document stops syncing and <code>onRefused</code> is called.
   </p>
 </section>
 
@@ -96,8 +100,8 @@
     change again.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    Every request carries the grant, so the app keeps no session for a
-    document and any process can serve any document. A change too large for
+    The app keeps nothing about a document between requests, so any process
+    can serve any document. A change too large for
     one Reverb message is sent in parts and put back together in the browser.
     Presence (names and cursors) goes from browser to browser and is never
     stored.
@@ -117,7 +121,7 @@
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     A document belongs to a record the way anything does in Laravel: through
-    a polymorphic relationship. <code>grant_for</code> stores the record's
+    a polymorphic relationship. <code>sync_for</code> stores the record's
     morph name and key on the document's row, in <code>record_type</code>
     and <code>record_id</code>, with the attribute in <code>name</code>.
     Laravel needs the list of parent models, and only your app knows it, so

@@ -27,17 +27,17 @@ module LaravelPageHelper
   end
 
   # The longer samples, with syntax highlighting.
-  def sample_laravel_grant
+  def sample_laravel_route
     code_block "rust", <<~RUST
-      // GET /posts/{post}/grant
-      pub async fn grant(
+      // POST /posts/{post}/body
+      pub async fn body(
           user: Authenticated<User>,
           post: Post,
           yrby: Inject<Yrby>,
+          request: Request,
       ) -> laravel::Result<Json<Value>> {
           user.authorize(PostPolicy::edit, &post).await?;
-          let grant = yrby.grant_for(&post, "body", 3600).await?;
-          Ok(Json(json!({ "grant": grant })))
+          yrby.sync_for(&post, "body", &request).await
       }
     RUST
   end
@@ -60,8 +60,7 @@ module LaravelPageHelper
       import { openDocument } from "yrby-laravel";
 
       const user = { name: "Ada", color: "#2563eb" };
-      const grantUrl = `/posts/${postId}/grant`;
-      const { doc, provider } = await openDocument(grantUrl, { echo, user });
+      const { doc, provider } = openDocument(`/posts/${postId}/body`, { echo, user });
 
       const editor = new Editor({
         element,
@@ -112,8 +111,7 @@ module LaravelPageHelper
   def sample_laravel_env
     code_block "bash", <<~ENV
       # .env
-      YRBY_SECRET=a-long-random-string   # signs grants
-      YRBY_ENCRYPT=true                  # encrypt documents with APP_KEY
+      YRBY_ENCRYPT=true   # encrypt documents with APP_KEY
     ENV
   end
 end
