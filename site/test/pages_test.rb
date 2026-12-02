@@ -28,7 +28,8 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "Collaborative editing for Laravel Rust"
     assert_includes response.body, "YrbyServiceProvider"
-    assert_includes response.body, "grant_for"
+    assert_includes response.body, "sync_for"
+    refute_includes response.body, "grant"
     assert_includes response.body, "openDocument"
     assert_includes response.body, "morph_many"
     assert_includes response.body, %(<link rel="canonical" href="https://yrby.example.com/laravel">)

@@ -54,8 +54,8 @@ class MetaController < ApplicationController
       record after each change. See #{canonical_host}/lexxy.
 
       For Laravel Rust, the experimental yrby-laravel package runs the same
-      design in Rust: a service provider, a grant route, and one browser
-      call, over HTTP and Reverb. See #{canonical_host}/laravel.
+      design in Rust: a service provider, a route your policy guards, and
+      one browser call, over HTTP and Reverb. See #{canonical_host}/laravel.
 
       Append .md to any docs page URL to get its markdown source. All the docs
       pages in one file are at #{canonical_host}/llms-full.txt.
