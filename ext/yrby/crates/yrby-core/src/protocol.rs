@@ -1,9 +1,9 @@
-// Pure Rust protocol helpers (no Ruby interop).
-//
-// Client ids are not validated here, on purpose: every legitimate peer (browser
-// Yjs, and yrs's own `ClientID::random`) already emits 53-bit ids, so it's the
-// client's responsibility not to send a bad one, and we don't want to own that
-// logic.
+//! Reading y-protocols frames and Yjs updates as bytes, without building a
+//! document.
+//!
+//! Client ids are not validated here, on purpose: every legitimate peer
+//! (browser Yjs, and yrs's own `ClientID::random`) already emits 53-bit ids,
+//! so it's the client's responsibility not to send a bad one.
 use yrs::encoding::read::{Cursor, Read};
 use yrs::sync::protocol::MessageReader;
 use yrs::sync::{Message, SyncMessage};
@@ -11,24 +11,38 @@ use yrs::updates::decoder::{Decode, DecoderV1};
 use yrs::updates::encoder::Encode;
 use yrs::{StateVector, Update};
 
-/// Classify a frame: a non-zero code only for exactly one well-formed message
-/// that consumes the whole buffer (the codes are the match arms below).
+/// A frame to drop: empty, malformed, more than one message, or a kind yrby
+/// has no use for (auth, custom).
+pub const FRAME_DROP: u8 = 0;
+/// A SyncStep1: a peer's state vector, asking for what it lacks.
+pub const FRAME_SYNC_REQUEST: u8 = 1;
+/// A document change: an Update, or a SyncStep2 answering a SyncStep1.
+pub const FRAME_UPDATE: u8 = 2;
+/// Awareness (presence): relayed, never stored.
+pub const FRAME_AWARENESS: u8 = 3;
+/// An awareness query: a peer asking everyone to say who they are.
+pub const FRAME_AWARENESS_QUERY: u8 = 4;
+
+/// Classify a frame as one of the `FRAME_` codes. It is non-zero only for
+/// exactly one well-formed message that consumes the whole buffer.
 pub fn classify_message(bytes: &[u8]) -> u8 {
     let mut decoder = DecoderV1::new(Cursor::new(bytes));
     let msg = match Message::decode(&mut decoder) {
         Ok(msg) => msg,
-        Err(_) => return 0, // empty or malformed
+        Err(_) => return FRAME_DROP, // empty or malformed
     };
     // Any remaining byte means a second message or trailing garbage.
     if decoder.read_u8().is_ok() {
-        return 0;
+        return FRAME_DROP;
     }
     match msg {
-        Message::Sync(SyncMessage::SyncStep1(_)) => 1,
-        Message::Sync(SyncMessage::SyncStep2(_)) | Message::Sync(SyncMessage::Update(_)) => 2,
-        Message::Awareness(_) => 3,
-        Message::AwarenessQuery => 4,
-        _ => 0, // Auth / Custom: not part of our model
+        Message::Sync(SyncMessage::SyncStep1(_)) => FRAME_SYNC_REQUEST,
+        Message::Sync(SyncMessage::SyncStep2(_)) | Message::Sync(SyncMessage::Update(_)) => {
+            FRAME_UPDATE
+        }
+        Message::Awareness(_) => FRAME_AWARENESS,
+        Message::AwarenessQuery => FRAME_AWARENESS_QUERY,
+        _ => FRAME_DROP, // Auth / Custom: not part of our model
     }
 }
 
@@ -57,7 +71,8 @@ pub fn merged_doc_update(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
     // pending update as a no-op: such an update reports an empty
     // state_vector (its structs can't integrate yet), but it still carries
     // content and a non-empty lower bound (the deps it's waiting on). Dropping it
-    // here would silently swallow a gappy update instead of rejecting + resyncing.
+    // here would silently swallow an update that has to be stored: it is kept
+    // as it is, and heals when what it waits on arrives.
     if update.state_vector().is_empty()
         && update.delete_set().is_empty()
         && update.state_vector_lower().is_empty()
@@ -93,8 +108,10 @@ pub fn state_vector_of(update: &[u8]) -> Result<Vec<u8>, String> {
 /// With `sv` the state vector of a stored snapshot and `updates` the log
 /// since, this is the state vector of snapshot plus log without reading the
 /// snapshot. It stops at a client's first missing clock, so it can be lower
-/// than the merged document's (a peer then sends something twice), never
-/// higher.
+/// than what the stored bytes hold (a peer then sends something twice),
+/// never higher. It counts what is stored, not what a document built from
+/// it has integrated: a struct still waiting on another client's missing
+/// one is stored, and counted.
 pub fn extend_state_vector(sv: &[u8], updates: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     let mut out = decode_sv(sv)?;
     let mut ranges: std::collections::HashMap<yrs::ClientID, Vec<std::ops::Range<u32>>> =
@@ -191,8 +208,9 @@ mod tests {
         doc.transact_mut()
             .apply_update(yrs::Update::decode_v1(&delta).unwrap())
             .unwrap();
-        // The delta carried real content, so applying it advances the doc.
-        assert!(!doc.transact().state_vector().is_empty());
+        // The delta is the change itself: applying it gives the text.
+        let text = doc.get_or_insert_text("content");
+        assert_eq!(text.get_string(&doc.transact()), "hello");
 
         // A SyncStep1 request carries no document change.
         assert!(merged_doc_update(&step1_frame()).unwrap().is_none());
@@ -214,8 +232,16 @@ mod tests {
         frame.extend(update_frame("b"));
         let merged = merged_doc_update(&frame).unwrap().expect("merged update");
 
-        // The merged update must decode cleanly as a single update.
-        assert!(yrs::Update::decode_v1(&merged).is_ok());
+        // One update that holds both: each client typed one character, and
+        // a document that applies the merge has the two of them.
+        let doc = Doc::new();
+        doc.transact_mut()
+            .apply_update(yrs::Update::decode_v1(&merged).unwrap())
+            .unwrap();
+        let text = doc
+            .get_or_insert_text("content")
+            .get_string(&doc.transact());
+        assert!(text == "ab" || text == "ba", "both edits, got {text:?}");
     }
 
     #[test]

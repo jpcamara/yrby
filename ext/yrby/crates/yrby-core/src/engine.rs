@@ -10,6 +10,21 @@
 //! The messages are yrby's JSON envelope around y-protocols frames, in base64:
 //! `{update, id}` from a client, `{update}` to subscribers, and `{ack: id}`
 //! back to the sender once its change is stored and relayed.
+//!
+//! What the engine leaves to the transport:
+//!
+//! - **Subscribe the client to the relay before answering its sync
+//!   request.** A change stored and relayed between the two would otherwise
+//!   reach the client by neither path.
+//! - **`receive` trusts its `key`.** Pass the key [`DocumentEngine::open`]
+//!   returned, from state the client can't change, or authorize each call
+//!   yourself.
+//! - **A grant is checked when a document opens, not after.** A subscription
+//!   that outlives its grant keeps working until the transport ends it.
+//! - **A change is stored before it is relayed.** If the relay fails, or the
+//!   call is dropped between the two, the change is stored and nobody was
+//!   told. The sender, never acknowledged, sends it again, and the store
+//!   sees it twice. Peers that missed it get it when they next sync.
 
 use std::sync::Arc;
 
@@ -51,6 +66,9 @@ impl Identity {
 }
 
 /// Decides which document a subscription opens.
+///
+/// [`GrantSigner`] is one: it opens the document whose key is the grant's
+/// subject. See [`grant`](crate::grant) for what that asks of the subject.
 #[async_trait]
 pub trait DocumentAuthorizer: Send + Sync + 'static {
     /// The document key the `grant` opens for attribute `name`, or `None` to
@@ -66,8 +84,10 @@ impl DocumentAuthorizer for GrantSigner {
     }
 }
 
-/// Delivers a message to every subscriber of a document, the sender
-/// included. Returns once the transport has accepted it.
+/// Delivers a message to every subscriber of a document. A transport that
+/// can leave the sender out should; a sender that hears its own change
+/// applies it again, which does nothing. Returns once the transport has
+/// accepted it.
 #[async_trait]
 pub trait Relay: Send + Sync + 'static {
     async fn relay(&self, key: &str, message: String) -> Result<(), EngineError>;
@@ -85,11 +105,20 @@ pub struct Opened {
 }
 
 /// yrby's sync loop. See the [module docs](self).
+#[derive(Clone)]
 pub struct DocumentEngine {
     store: Arc<dyn DocumentStore>,
     relay: Arc<dyn Relay>,
     authorizer: Arc<dyn DocumentAuthorizer>,
     max_frame_bytes: Option<usize>,
+}
+
+impl std::fmt::Debug for DocumentEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DocumentEngine")
+            .field("max_frame_bytes", &self.max_frame_bytes)
+            .finish_non_exhaustive()
+    }
 }
 
 // What a frame did, for the acknowledgment: only a recorded change is acked.
@@ -259,7 +288,19 @@ impl DocumentEngine {
             2 => match protocol::merged_doc_update(bytes) {
                 Ok(Some(update)) => {
                     self.store.append(key, &update).await?;
-                    self.distribute(key, encoded).await?;
+                    // A client's SyncStep2 answers the server's SyncStep1 and
+                    // is meant for the server. Peers get it as a plain
+                    // update, so the only SyncStep2 a client ever receives is
+                    // the server's answer to its own request, which is how
+                    // it knows it has loaded. Relayed as it came, it would
+                    // tell a client that has just joined, and has nothing
+                    // yet, that it is synced.
+                    if is_sync_step2(bytes) {
+                        let relayed = Message::Sync(SyncMessage::Update(update)).encode_v1();
+                        self.distribute(key, &STANDARD.encode(relayed)).await?;
+                    } else {
+                        self.distribute(key, encoded).await?;
+                    }
                     Ok(Outcome::Recorded)
                 }
                 Ok(None) => Ok(Outcome::Noop),
@@ -277,6 +318,12 @@ impl DocumentEngine {
             _ => Ok(Outcome::Noop),
         }
     }
+}
+
+// A sync frame is the message type (0), then which sync message it is: 0 a
+// SyncStep1, 1 a SyncStep2, 2 an Update. Both are one byte for these values.
+fn is_sync_step2(frame: &[u8]) -> bool {
+    frame.get(1) == Some(&1)
 }
 
 fn envelope(frame: &[u8]) -> Value {
@@ -341,7 +388,10 @@ mod tests {
             .unwrap();
         assert_eq!(replies, vec![json!({ "ack": 3 })]);
         assert_eq!(store.len("doc-1"), 1);
-        assert_eq!(relay.0.lock().unwrap()[0].0, "doc-1");
+        // Relayed to the document's subscribers exactly as it came.
+        let (relayed_to, relayed) = relay.0.lock().unwrap()[0].clone();
+        assert_eq!(relayed_to, "doc-1");
+        assert_eq!(relayed, json!({ "update": frame }).to_string());
 
         let client_step1 =
             Message::Sync(SyncMessage::SyncStep1(Doc::new().transact().state_vector())).encode_v1();
@@ -363,5 +413,127 @@ mod tests {
             .unwrap();
         let text = served.get_or_insert_text("t");
         assert_eq!(text.get_string(&served.transact()), "hello");
+    }
+
+    fn relayed_frames(relay: &Recorder) -> Vec<Vec<u8>> {
+        relay
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, message)| {
+                let message: Value = serde_json::from_str(message).unwrap();
+                STANDARD
+                    .decode(message["update"].as_str().unwrap())
+                    .unwrap()
+            })
+            .collect()
+    }
+
+    // A client that reconnects with edits made offline answers the server's
+    // SyncStep1 with a SyncStep2 that carries them. Everyone else has to get
+    // those edits, but not as a SyncStep2: a client counts itself synced when
+    // it receives one, and one that has just joined would stop waiting for
+    // the server's answer with an empty document.
+    #[tokio::test]
+    async fn a_clients_sync_step2_reaches_peers_as_an_update() {
+        let store = Arc::new(MemoryStore::new());
+        let relay = Arc::new(Recorder::default());
+        let engine = DocumentEngine::new(
+            store.clone(),
+            relay.clone(),
+            Arc::new(GrantSigner::new("secret")),
+        );
+
+        let offline = Doc::new();
+        let text = offline.get_or_insert_text("t");
+        text.insert(&mut offline.transact_mut(), 0, "written offline");
+        let edits = offline
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        let step2 = Message::Sync(SyncMessage::SyncStep2(edits.clone())).encode_v1();
+        assert!(is_sync_step2(&step2));
+
+        let replies = engine
+            .receive(
+                "doc-1",
+                &json!({ "update": STANDARD.encode(&step2), "id": 1 }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(replies, vec![json!({ "ack": 1 })], "stored and acked");
+        assert_eq!(store.len("doc-1"), 1);
+
+        let relayed = relayed_frames(&relay);
+        assert_eq!(relayed.len(), 1);
+        assert!(!is_sync_step2(&relayed[0]));
+        let Message::Sync(SyncMessage::Update(update)) = Message::decode_v1(&relayed[0]).unwrap()
+        else {
+            panic!("a peer must get an Update, not a SyncStep2");
+        };
+        // The same edits, so a peer that applies it has what the client wrote.
+        let peer = Doc::new();
+        peer.transact_mut()
+            .apply_update(Update::decode_v1(&update).unwrap())
+            .unwrap();
+        let text = peer.get_or_insert_text("t");
+        assert_eq!(text.get_string(&peer.transact()), "written offline");
+    }
+
+    // The empty SyncStep2 of an ordinary handshake changes nothing, so it is
+    // neither stored, relayed nor acknowledged.
+    #[tokio::test]
+    async fn an_empty_sync_step2_is_not_stored_relayed_or_acked() {
+        let store = Arc::new(MemoryStore::new());
+        let relay = Arc::new(Recorder::default());
+        let engine = DocumentEngine::new(
+            store.clone(),
+            relay.clone(),
+            Arc::new(GrantSigner::new("secret")),
+        );
+        let nothing = Doc::new()
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        let step2 = Message::Sync(SyncMessage::SyncStep2(nothing)).encode_v1();
+        let replies = engine
+            .receive(
+                "doc-1",
+                &json!({ "update": STANDARD.encode(step2), "id": 1 }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(replies, Vec::<Value>::new());
+        assert_eq!(store.len("doc-1"), 0);
+        assert!(relay.0.lock().unwrap().is_empty());
+    }
+
+    // Presence is relayed to everyone and never stored or acknowledged.
+    #[tokio::test]
+    async fn awareness_is_relayed_and_never_stored() {
+        let store = Arc::new(MemoryStore::new());
+        let relay = Arc::new(Recorder::default());
+        let engine = DocumentEngine::new(
+            store.clone(),
+            relay.clone(),
+            Arc::new(GrantSigner::new("secret")),
+        );
+        let mut awareness = yrs::sync::Awareness::new(Doc::new());
+        awareness.set_local_state("{\"user\":\"ada\"}").unwrap();
+        let frame = Message::Awareness(awareness.update().unwrap()).encode_v1();
+        assert_eq!(
+            protocol::classify_message(&frame),
+            protocol::FRAME_AWARENESS
+        );
+
+        let replies = engine
+            .receive(
+                "doc-1",
+                &json!({ "update": STANDARD.encode(&frame), "id": 9 }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(replies, Vec::<Value>::new(), "presence is never acked");
+        assert_eq!(store.len("doc-1"), 0);
+        assert_eq!(relayed_frames(&relay), vec![frame]);
     }
 }

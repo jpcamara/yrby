@@ -1,6 +1,8 @@
 //! Snapshot-plus-tail storage, as a store needs it: loading, compacting, and
 //! answering the sync handshake from the stored rows. Pure functions over
-//! bytes; a store runs the SQL. This is `Y::Document` from yrby-rails.
+//! bytes; a store runs the SQL. It is the storage rule of yrby-rails'
+//! `Y::Document`, as of the change that keeps a row past a gap instead of
+//! setting it aside (jpcamara/yrby#157).
 //!
 //! A document is stored as a snapshot (`state`, with its state vector) plus a
 //! tail of update rows appended since. Compaction merges the bytes of the
@@ -73,8 +75,10 @@ pub fn compact(
 /// The state vector for the server's SyncStep1: the snapshot's (stored, or
 /// `None` before the first compaction) extended by what the tail adds after
 /// it, without reading the snapshot. It stops at a client's first missing
-/// clock, so it can be lower than the document's (a client then sends
-/// something twice), never higher.
+/// clock, so it can be lower than what is stored (a client then sends
+/// something twice), never higher. See
+/// [`extend_state_vector`] for what
+/// it counts.
 pub fn sync_state(
     snapshot_state_vector: Option<&[u8]>,
     tail: &[Vec<u8>],

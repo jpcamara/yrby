@@ -48,6 +48,8 @@ jobs:
           cargo clippy --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --all-targets --features engine -- -D warnings
           cargo test --manifest-path ext/yrby/crates/yrby-core/Cargo.toml
           cargo test --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --features engine
+          RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --no-deps
+          RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --no-deps --all-features
 
       # Ruby: build the extension, run the test suite, lint.
       - name: compile

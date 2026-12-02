@@ -47,7 +47,7 @@ pub trait DocumentStore: Send + Sync + 'static {
 }
 
 /// Updates held in process memory: for tests and demos, not durable.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct MemoryStore {
     documents: Mutex<HashMap<String, Vec<Vec<u8>>>>,
 }

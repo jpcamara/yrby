@@ -21,6 +21,10 @@
 //! - [`grant`] and [`store`]: signed, expiring grants that say which document
 //!   a page may open, and the interface a document store implements.
 
+// The feature-gated modules above are linked from the crate docs. Without the
+// feature there is nothing to link to, and that is not an error.
+#![cfg_attr(not(feature = "engine"), allow(rustdoc::broken_intra_doc_links))]
+
 // README examples are living code: compile-checked on every cargo test.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
