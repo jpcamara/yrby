@@ -30,6 +30,7 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "YrbyServiceProvider"
     assert_includes response.body, "grant_for"
     assert_includes response.body, "openDocument"
+    assert_includes response.body, "morph_many"
     assert_includes response.body, %(<link rel="canonical" href="https://yrby.example.com/laravel">)
     assert_includes response.headers["cache-control"], "public"
   end

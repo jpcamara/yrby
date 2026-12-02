@@ -121,6 +121,20 @@
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_read %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    That link is stored the way Laravel stores any polymorphic relationship:
+    a <code>record_type</code> and a <code>record_id</code> on the document's
+    row, holding the model's own morph name and key. So your app can relate
+    records to their documents the usual way. Laravel needs the list of
+    parent models, and only your app knows it, so you declare a small model
+    over yrby's table:
+  </p>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_relationship %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Then <code>post.documents()</code> is an ordinary relationship. The
+    model leaves the document's contents out, so loading it never drags a
+    snapshot along.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     To encrypt documents at rest, set <code>YRBY_ENCRYPT</code>. It uses
     Laravel's own encrypter, so your <code>APP_KEY</code>, and after a key
     rotation the keys in <code>APP_PREVIOUS_KEYS</code> still read what they
