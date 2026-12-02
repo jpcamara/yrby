@@ -1,0 +1,38 @@
+[package]
+name = "laravel-yrby"
+description = "yrby's collaborative documents for Laravel Rust: Yjs sync over HTTP and Reverb, stored in your app's database"
+repository = "https://github.com/jpcamara/yrby"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+# Laravel Rust needs Rust 1.99, newer than the crates workspace's floor, so this
+# crate builds on its own.
+[workspace]
+
+# Laravel's `database` feature needs at least one driver to compile. The app
+# picks its driver; these pass one through for building this crate alone.
+[features]
+postgres = ["laravel-rust/database-postgres"]
+mysql = ["laravel-rust/database-mysql"]
+sqlite = ["laravel-rust/database-sqlite"]
+
+[dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database"] }
+yrby-core = { version = "0.1.0", path = "../../ext/yrby/crates/yrby-core", features = ["engine"] }
+async-trait = "0.1.92"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
+serde_json = "1"
+yrs = { version = "0.27", features = ["sync"] }
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite", "database-postgres"] }
+base64 = "0.23"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
