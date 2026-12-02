@@ -20,11 +20,11 @@ class MetaController < ApplicationController
     render plain: body, content_type: "text/plain"
   end
 
-  # Home, the Lexxy page, the demos index, and every doc page. There's no
+  # Home, the Lexxy and Laravel pages, the demos index, and every doc page. There's no
   # lastmod. A new domain needs a sitemap so search engines find the pages,
   # and modification times don't help much with that.
   def sitemap
-    urls = [canonical_host, canonical_url("/lexxy"), canonical_url("/demos")] +
+    urls = [canonical_host, canonical_url("/lexxy"), canonical_url("/laravel"), canonical_url("/demos")] +
            DocPage.all.map { |entry| canonical_url("/docs/#{entry.slug}") }
     xml = +%(<?xml version="1.0" encoding="UTF-8"?>\n)
     xml << %(<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n)
@@ -52,6 +52,10 @@ class MetaController < ApplicationController
       For Lexxy, the lexxy-realtime gem adds collaboration with a model macro,
       a form helper, and a generator. It saves the rendered HTML back to the
       record after each change. See #{canonical_host}/lexxy.
+
+      For Laravel Rust, the experimental yrby-laravel package runs the same
+      design in Rust: a service provider, a grant route, and one browser
+      call, over HTTP and Reverb. See #{canonical_host}/laravel.
 
       Append .md to any docs page URL to get its markdown source. All the docs
       pages in one file are at #{canonical_host}/llms-full.txt.
