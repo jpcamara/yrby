@@ -116,23 +116,21 @@
     memory.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    Because a grant names the record, your Rust code can find a record's
-    document later:
-  </p>
-  <div class="mt-5 max-w-2xl"><%= sample_laravel_read %></div>
-  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    That link is stored the way Laravel stores any polymorphic relationship:
-    a <code>record_type</code> and a <code>record_id</code> on the document's
-    row, holding the model's own morph name and key. So your app can relate
-    records to their documents the usual way. Laravel needs the list of
-    parent models, and only your app knows it, so you declare a small model
-    over yrby's table:
+    A document belongs to a record the way anything does in Laravel: through
+    a polymorphic relationship. <code>grant_for</code> stores the record's
+    morph name and key on the document's row, in <code>record_type</code>
+    and <code>record_id</code>, with the attribute in <code>name</code>.
+    Laravel needs the list of parent models, and only your app knows it, so
+    you declare a small model over yrby's table:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_relationship %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    Then <code>post.documents()</code> is an ordinary relationship. The
-    model leaves the document's contents out, so loading it never drags a
-    snapshot along.
+    Then a post's documents are an ordinary relationship:
+  </p>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_documents %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The model leaves a document's contents out, so loading the relationship
+    never drags a snapshot along.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     To encrypt documents at rest, set <code>YRBY_ENCRYPT</code>. It uses

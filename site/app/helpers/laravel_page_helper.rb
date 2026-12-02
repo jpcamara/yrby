@@ -74,16 +74,6 @@ module LaravelPageHelper
     JS
   end
 
-  def sample_laravel_read
-    code_block "rust", <<~RUST
-      // The post's body, as one Yjs update, or None if nobody has written yet.
-      let state = yrby.state_for(&post, "body").await?;
-
-      // When the post is deleted, delete its document too.
-      yrby.forget(&post, "body").await?;
-    RUST
-  end
-
   def sample_laravel_relationship
     code_block "rust", <<~RUST
       // Every model in this app that has yrby documents.
@@ -109,6 +99,13 @@ module LaravelPageHelper
       // On Post:
       #[morph_many(Document::record)]
       pub documents: MorphMany<Document>,
+    RUST
+  end
+
+  def sample_laravel_documents
+    code_block "rust", <<~RUST
+      // Every document of one post: its body, its summary, and so on.
+      let documents = post.documents().order_by(Document::id.asc()).get().await?;
     RUST
   end
 
