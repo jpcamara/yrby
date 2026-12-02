@@ -39,6 +39,7 @@ auto-fix most issues.
 ```
 lib/                     # Ruby: Y::ActionCable::Sync (the ActionCable concern)
 ext/yrby/src/        # Rust: lib.rs (magnus bindings) + protocol.rs (pure protocol helpers)
+ext/yrby/crates/yrby-core/   # Rust: the same rules as a crate with no Ruby in it, for Rust servers
 test/                    # Ruby unit tests
 examples/actioncable-demo/   # a separate, deliberately thorough demo app (see below)
 ```
