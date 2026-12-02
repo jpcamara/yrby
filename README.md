@@ -622,7 +622,8 @@ gem:
   as stored.
 - **`Y::DocumentUpdate`** holds the uncompacted tail, one delta per row. When
   the tail reaches `compact_every` (default 64), yrby compacts it into `state`
-  and deletes those rows. A load reads the snapshot plus the current tail, and
+  and deletes those rows (or, with the insert-only log below, marks them
+  folded). A load reads the snapshot plus the current tail, and
   returns `state` directly when the tail is empty. Compactions of one document
   run one at a time under a per-document row lock. A compaction merges the
   bytes of the snapshot and every row it read (`Y.merge_updates`) without
@@ -638,6 +639,30 @@ column with:
 bin/rails generate yrby:state_vector
 bin/rails db:migrate
 ```
+
+On Postgres 13 or later, the tail can be an insert-only log instead:
+
+```bash
+bin/rails generate yrby:insert_only_log
+bin/rails db:migrate
+```
+
+The migration rebuilds `y_document_updates` with two partitions and records
+the transaction that wrote each row. Compaction then deletes nothing. It
+records the MVCC snapshot it read the tail under, and reads skip the rows
+that snapshot saw, so a row whose transaction was still open stays in the
+tail. Every `rotate_log_every` appends (4096), or when you call
+`Y::Document.rotate_log!` from a job, yrby copies the older partition's
+unfolded rows into the current one and truncates it. The log leaves no dead
+tuples, so autovacuum has nothing to fall behind on and a long-running
+transaction can't make it grow. Rotation waits at most `rotate_lock_timeout`
+(50ms) for the older partition and otherwise tries again later. Appends
+don't wait for a compaction of their document either. The tracking uses
+transaction ids, which belong to one cluster: after moving the data to a
+cluster with another system identifier (a logical-replication cutover, say),
+compaction and rotation raise `Y::Document::OtherCluster` until you run
+`Y::Document.adopt_log!`. A physical replica or a failover keeps the
+identifier.
 
 A channel that declares its own `on_load` and `on_change` builds the
 document from `on_load` for the handshake.

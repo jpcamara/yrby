@@ -66,7 +66,7 @@ class DocumentTest < Minitest::Test
     document.append(CLIENT_ONE)
     document.compact!
 
-    assert_equal 0, document.updates.count
+    assert_equal 0, document.tail.count
     assert_equal document.reload.state, document.load_state, "no rebuild on the fast path"
   end
 
@@ -118,7 +118,7 @@ class DocumentTest < Minitest::Test
 
     document.compact!
 
-    assert_equal 0, document.updates.count, "tail deleted"
+    assert_equal 0, document.tail.count, "tail deleted"
     assert_predicate document.reload.state, :present?, "state absorbed the tail"
     assert_equal before, read_back("room-1")
   end
@@ -129,11 +129,11 @@ class DocumentTest < Minitest::Test
 
     document.append(CLIENT_ONE)
 
-    assert_equal 1, document.updates.count, "below threshold: no compact"
+    assert_equal 1, document.tail.count, "below threshold: no compact"
 
     document.append(CLIENT_TWO)
 
-    assert_equal 0, document.updates.count, "threshold append compacts"
+    assert_equal 0, document.tail.count, "threshold append compacts"
     assert_equal "from doc1from doc2", read_back("room-1")
   end
 
@@ -146,7 +146,7 @@ class DocumentTest < Minitest::Test
 
     document.append(CLIENT_TWO)
 
-    assert_equal 0, document.updates.count, "at-or-over fires past the multiple"
+    assert_equal 0, document.tail.count, "at-or-over fires past the multiple"
   end
 
   # -- causal gaps -----------------------------------------------------------
@@ -160,7 +160,7 @@ class DocumentTest < Minitest::Test
 
     document.compact!
 
-    assert_equal 0, document.updates.count
+    assert_equal 0, document.tail.count
     assert_equal "from doc2", read_back("room-1")
     peer = Y::Doc.new
     peer.apply_update(Y::Document.load_state("room-1"))
@@ -186,7 +186,7 @@ class DocumentTest < Minitest::Test
     document.append(skipped)
     document.compact!
 
-    assert_equal 0, document.updates.count
+    assert_equal 0, document.tail.count
     assert_equal text.to_s, read_back("room-1")
   end
 
@@ -255,7 +255,7 @@ class DocumentTest < Minitest::Test
 
     document.compact!
 
-    assert_equal 0, document.updates.count
+    assert_equal 0, document.tail.count
     assert_equal "ab", read_back("room-1", text: "notepad")
   end
 

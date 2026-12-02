@@ -11,6 +11,7 @@ AllCops:
     - "lib/generators/yrby/install/templates/**/*"
     - "lib/generators/yrby/tables/templates/**/*"
     - "lib/generators/yrby/state_vector/templates/**/*"
+    - "lib/generators/yrby/insert_only_log/templates/**/*"
     - "ext/**/*"          # Rust extension
     - "tmp/**/*"
     - "vendor/**/*"
@@ -56,6 +57,9 @@ Metrics/BlockLength:
     - "Rakefile" # rake task blocks (e.g. release:steps) are legitimately long
 Metrics/ClassLength:
   Exclude:
+    # The store contract, document binding, compaction and the insert-only
+    # log, kept on the model the way Action Text keeps RichText's.
+    - "app/models/y/document.rb"
     # One editor's whole rendering, kept together like Trix's own views.
     - "lib/y/trix.rb"
     - "test/**/*"
