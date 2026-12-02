@@ -27,9 +27,25 @@ module LaravelPageHelper
   end
 
   # The longer samples, with syntax highlighting.
+  def sample_laravel_setup
+    code_block "rust", <<~RUST
+      // src/models.rs: a post has documents
+      impl Collaborative for Post {}
+
+      // src/routes.rs: the body's route and its channel
+      pub fn web(route: &mut Router) {
+          route.document("/posts/{post}/body", "body", PostPolicy::edit);
+      }
+
+      pub fn channels(channel: &mut Channels) {
+          channel.document("body", PostPolicy::edit);
+      }
+    RUST
+  end
+
   def sample_laravel_route
     code_block "rust", <<~RUST
-      // POST /posts/{post}/body
+      // POST /posts/{post}/body, written out
       pub async fn body(
           user: Authenticated<User>,
           post: Post,
@@ -42,16 +58,18 @@ module LaravelPageHelper
     RUST
   end
 
-  def sample_laravel_channel
+  def sample_laravel_edit
     code_block "rust", <<~RUST
-      // src/routes/channels.rs
-      pub fn channels(channel: &mut Channels) {
-          channel.private("yrby.post.{post}.body", may_edit);
-      }
+      use yrby_laravel::yrs::{Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
-      async fn may_edit(post: Post, user: Authenticated<User>) -> laravel::Result<bool> {
-          user.can(PostPolicy::edit, &post).await
-      }
+      // Add a paragraph to a post's body, as Tiptap stores one.
+      yrby.edit(&post, "body", |doc| {
+          let body = doc.get_or_insert_xml_fragment("default");
+          let text = XmlTextPrelim::new(note);
+          let paragraph = XmlElementPrelim::new("paragraph", [text.into()]);
+          body.push_back(&mut doc.transact_mut(), paragraph);
+      })
+      .await?;
     RUST
   end
 
@@ -71,47 +89,5 @@ module LaravelPageHelper
         ],
       });
     JS
-  end
-
-  def sample_laravel_relationship
-    code_block "rust", <<~RUST
-      // Every model in this app that has yrby documents.
-      #[morph]
-      pub enum Documented {
-          Post(Post),
-      }
-
-      // A row of yrby's y_documents table, as a model of your own.
-      #[model(table = "y_documents")]
-      pub struct Document {
-          pub id: i64,
-          pub key: String,
-          pub record_type: Option<MorphType<Documented>>,
-          pub record_id: Option<i64>,
-          pub name: Option<String>,
-          pub created_at: Timestamp,
-          pub updated_at: Timestamp,
-          #[morph_to]
-          pub record: MorphTo<Option<Documented>>,
-      }
-
-      // On Post:
-      #[morph_many(Document::record)]
-      pub documents: MorphMany<Document>,
-    RUST
-  end
-
-  def sample_laravel_documents
-    code_block "rust", <<~RUST
-      // Every document of one post: its body, its summary, and so on.
-      let documents = post.documents().order_by(Document::id.asc()).get().await?;
-    RUST
-  end
-
-  def sample_laravel_env
-    code_block "bash", <<~ENV
-      # .env
-      YRBY_ENCRYPT=true   # encrypt documents with APP_KEY
-    ENV
   end
 end
