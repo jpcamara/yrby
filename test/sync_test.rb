@@ -747,7 +747,8 @@ class SyncTest < Minitest::Test
     helper.send(:sync_receive, { "update" => Base64.strict_encode64(client.sync_step1) }, "doc-key")
     frames = transmits.map { |t| Base64.strict_decode64(t["update"]) }
 
-    assert_equal [[0, 1], [0, 2]], frames.map { |f| f.bytes.first(2) }, "SyncStep2, then an update"
+    assert_equal [[0, 2], [0, 1]], frames.map { |f| f.bytes.first(2) },
+                 "an update, then the SyncStep2: a client is synced only once it holds everything"
     frames.each { |f| client.handle_sync_message(f) }
     reference = Y::Doc.new
     [first, second].each { |u| reference.apply_update(u) }

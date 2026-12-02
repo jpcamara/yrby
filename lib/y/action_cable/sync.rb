@@ -371,9 +371,12 @@ module Y::ActionCable # rubocop:disable Style/ClassAndModuleChildren
       case Y.message_kind(bytes)
       when MSG_KIND_SYNC_STEP1
         if (updates = sync_stored_diff_for(bytes))
-          first, *rest = Array(updates)
-          sync_transmit(sync_frame(SYNC_STEP2, first)) # full state, pending included
+          # The last part goes out as the SyncStep2 and the others as updates
+          # before it: a client counts itself synced at the SyncStep2, so it
+          # must already hold everything else. Updates apply in any order.
+          *rest, last = Array(updates)
           rest.each { |update| sync_transmit(sync_frame(SYNC_UPDATE, update)) }
+          sync_transmit(sync_frame(SYNC_STEP2, last)) # full state, pending included
         else
           result = sync_load_doc.handle_sync_message(bytes)
           sync_transmit(result[2]) # full state, pending included
@@ -428,7 +431,7 @@ module Y::ActionCable # rubocop:disable Style/ClassAndModuleChildren
     # The other half of sync_stored_state: what a client at state_vector is
     # missing, pending content included (as Yjs's encodeStateAsUpdate serves
     # it), or nil to fall back to on_load. It may return several updates: the
-    # first goes out as SyncStep2 and the rest follow as updates, in order.
+    # last goes out as SyncStep2 and the others as updates before it.
     def sync_stored_diff(state_vector)
       Y::Document.sync_diff(@sync_key, state_vector) if self.class.send(:sync_default_storage?)
     end
