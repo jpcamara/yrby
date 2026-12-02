@@ -42,9 +42,9 @@
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
     A document is a route in your app. The browser sends every change to
     it, and you guard it the way you guard any route: with the session and a
-    policy. The model says it has documents, the route names the policy
-    method that decides who may edit, and one line in your channel list
-    covers every document you add:
+    policy. The model says it has documents, and the route names the policy
+    method that decides who may edit. That is all the server code a
+    document needs:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_setup %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
@@ -58,10 +58,10 @@
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     The document is named after the record, so the body of post 42 is
     <code>post/42/body</code>, and its changes go out on the private channel
-    <code>yrby.post.42.body</code>. The route declares that channel with the
-    same policy, and Laravel checks it each time someone subscribes. If the
-    channel line is missing, the route says so instead of quietly saving
-    what nobody else will see. Someone already connected who loses access
+    <code>yrby.post.42.body</code>. You register no channel for it: a
+    browser may join only with a signature from the document's route, so
+    the policy that decides who may write also decides who may read.
+    Someone already connected who loses access
     keeps receiving other people's changes until their socket reconnects or
     they try to write.
   </p>
@@ -77,9 +77,10 @@
     One hook in the page.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    A new Laravel Rust app is Inertia and React, with Echo set up by
-    <code>configureEcho</code>. <code>useDocument</code> takes the URL of the
-    document's route. It opens the document when the component mounts,
+    A new Laravel Rust app is Inertia and React. <code>useDocument</code>
+    takes the URL of the document's route. There is no Echo to set up: the
+    route tells the page where your Reverb server is. The hook opens the
+    document when the component mounts,
     closes it when the component leaves, sends each change to the route,
     and tells everyone else who this person is. It gives back a Yjs
     document, so any editor with a Yjs binding works. This is Tiptap:
@@ -88,9 +89,9 @@
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     The browser side is
     <%= link_to "yrby-client", doc_path("javascript-client"), class: "text-accent underline decoration-rose-400/40 underline-offset-2" %>,
-    the same package the Rails gems use, with a small layer for Echo. The
-    requests carry your session cookie and Laravel's CSRF token, and Echo
-    authorizes the channel with the same two. If the app refuses a request,
+    the same package the Rails gems use, with a small layer for Reverb. The
+    requests carry your session cookie and Laravel's CSRF token. If the app
+    refuses a request,
     the document stops syncing and <code>refused</code> holds the status.
     Outside React, <code>openDocument</code> does the same from plain
     JavaScript.
