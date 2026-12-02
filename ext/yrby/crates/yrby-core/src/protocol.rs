@@ -13,7 +13,7 @@ use yrs::{StateVector, Update};
 
 /// Classify a frame: a non-zero code only for exactly one well-formed message
 /// that consumes the whole buffer (the codes are the match arms below).
-pub(crate) fn classify_message(bytes: &[u8]) -> u8 {
+pub fn classify_message(bytes: &[u8]) -> u8 {
     let mut decoder = DecoderV1::new(Cursor::new(bytes));
     let msg = match Message::decode(&mut decoder) {
         Ok(msg) => msg,
@@ -35,7 +35,7 @@ pub(crate) fn classify_message(bytes: &[u8]) -> u8 {
 /// Merge the document-update deltas (Update / SyncStep2 payloads) carried by a
 /// frame into one update, or `None` if the frame carries no document change
 /// (a request, an awareness update, or a no-op handshake SyncStep2).
-pub(crate) fn merged_doc_update(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
+pub fn merged_doc_update(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let mut decoder = DecoderV1::new(Cursor::new(bytes));
     let mut updates: Vec<Vec<u8>> = Vec::new();
     for msg in MessageReader::new(&mut decoder) {
@@ -78,14 +78,14 @@ fn decode_sv(sv: &[u8]) -> Result<StateVector, String> {
 /// and the whole delete set (deletes don't move a state vector, so a peer
 /// can be missing one at any `sv`), as Yjs's diffUpdate. Works on the
 /// update's bytes, without integrating it into a doc.
-pub(crate) fn diff_update(update: &[u8], sv: &[u8]) -> Result<Vec<u8>, String> {
+pub fn diff_update(update: &[u8], sv: &[u8]) -> Result<Vec<u8>, String> {
     let sv = decode_sv(sv)?.encode_v1();
     yrs::diff_updates_v1(update, &sv).map_err(|e| e.to_string())
 }
 
 /// The state vector of a document stored as `update`, read from the
 /// update's structs without integrating them.
-pub(crate) fn state_vector_of(update: &[u8]) -> Result<Vec<u8>, String> {
+pub fn state_vector_of(update: &[u8]) -> Result<Vec<u8>, String> {
     yrs::encode_state_vector_from_update_v1(update).map_err(|e| e.to_string())
 }
 
@@ -95,7 +95,7 @@ pub(crate) fn state_vector_of(update: &[u8]) -> Result<Vec<u8>, String> {
 /// snapshot. It stops at a client's first missing clock, so it can be lower
 /// than the merged document's (a peer then sends something twice), never
 /// higher.
-pub(crate) fn extend_state_vector(sv: &[u8], updates: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+pub fn extend_state_vector(sv: &[u8], updates: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     let mut out = decode_sv(sv)?;
     let mut ranges: std::collections::HashMap<yrs::ClientID, Vec<std::ops::Range<u32>>> =
         std::collections::HashMap::new();
@@ -133,10 +133,10 @@ mod tests {
         let doc = Doc::new();
         let text = doc.get_or_insert_text("content");
         text.insert(&mut doc.transact_mut(), 0, content);
-        let update = doc
-            .transact()
-            .encode_state_as_update_v1(&yrs::StateVector::default());
-        update
+        // Edition 2024 drops the transaction before `doc`, so the tail
+        // expression borrows safely.
+        doc.transact()
+            .encode_state_as_update_v1(&yrs::StateVector::default())
     }
 
     fn update_frame(content: &str) -> Vec<u8> {

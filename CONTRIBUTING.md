@@ -38,13 +38,14 @@ auto-fix most issues.
 
 ```
 lib/                     # Ruby: Y::ActionCable::Sync (the ActionCable concern)
-ext/yrby/src/        # Rust: lib.rs (magnus bindings) + protocol.rs (pure protocol helpers)
+ext/yrby/src/        # Rust: lib.rs (magnus bindings)
+ext/yrby/crates/yrby-core/   # Rust: the pure protocol and storage rules, usable without Ruby
 test/                    # Ruby unit tests
 examples/actioncable-demo/   # a separate, deliberately thorough demo app (see below)
 ```
 
 The native code keeps the binding (magnus/`RString`/GVL) separate from pure
-logic (e.g. `classify_message`, `merged_doc_update`) so the logic is
+logic (e.g. `classify_message`, `merged_doc_update`, in `yrby-core`) so the logic is
 unit-tested directly in Rust.
 
 ## The demo

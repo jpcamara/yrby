@@ -18,6 +18,10 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Experimental: `Doc#apply_update_changes` returns nil when the doc already
   held the whole update, and still returns an empty array when the update
   changed something outside the root's blocks.
+- The native extension's protocol helpers moved into `yrby-core`, a crate in
+  `ext/yrby/crates/` that the gem builds from source like the renderer
+  crates. Other Rust code can use the same rules without Ruby. No behavior
+  changes.
 
 ### Removed
 
