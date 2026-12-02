@@ -72,7 +72,8 @@ async fn send(app: &Application, update: &str, id: i64) {
         .assert_ok();
 }
 
-/// The document's text, as a joining client loads it.
+/// The document's text, as a joining client loads it: every reply to its
+/// SyncStep1 applied, the last being the SyncStep2.
 async fn loaded(app: &Application) -> String {
     let step1 = frame(Message::Sync(
         SyncMessage::SyncStep1(StateVector::default()),
@@ -86,26 +87,38 @@ async fn loaded(app: &Application) -> String {
         )
         .await
         .json();
-    let encoded = replies[0]["update"].as_str().expect("a sync reply");
-    let Message::Sync(SyncMessage::SyncStep2(state)) =
-        Message::decode_v1(&STANDARD.decode(encoded).unwrap()).unwrap()
-    else {
-        panic!("expected SyncStep2, got {replies}");
-    };
+    let replies = replies.as_array().expect("replies");
     let doc = Doc::new();
     let body = doc.get_or_insert_text("body");
-    doc.transact_mut()
-        .apply_update(Update::decode_v1(&state).unwrap())
-        .unwrap();
+    for (index, reply) in replies.iter().enumerate() {
+        let bytes = STANDARD.decode(reply["update"].as_str().unwrap()).unwrap();
+        let (Message::Sync(SyncMessage::SyncStep2(update))
+        | Message::Sync(SyncMessage::Update(update))) = Message::decode_v1(&bytes).unwrap()
+        else {
+            panic!("expected a sync reply, got {reply}");
+        };
+        if index == replies.len() - 1 {
+            assert!(
+                matches!(
+                    Message::decode_v1(&bytes).unwrap(),
+                    Message::Sync(SyncMessage::SyncStep2(_))
+                ),
+                "the SyncStep2 comes last"
+            );
+        }
+        doc.transact_mut()
+            .apply_update(Update::decode_v1(&update).unwrap())
+            .unwrap();
+    }
     body.get_string(&doc.transact())
 }
 
-async fn tail_rows() -> (i64, i64) {
-    let rows = laravel::db::query!("SELECT COUNT(*), COALESCE(SUM(CASE WHEN pending THEN 1 ELSE 0 END), 0) FROM y_document_updates")
-        .select_as::<(i64, i64)>()
+async fn tail_rows() -> i64 {
+    laravel::db::query!("SELECT COUNT(*) FROM y_document_updates")
+        .scalar::<i64>()
         .await
-        .unwrap();
-    rows[0]
+        .unwrap()
+        .unwrap_or(0)
 }
 
 fn grant(key: &str) -> String {
@@ -294,7 +307,7 @@ async fn changes_fold_into_the_snapshot(app: Application) {
         send(&app, update, id as i64).await;
     }
     // The fourth change compacted all four; the fifth is the tail.
-    assert_eq!(tail_rows().await, (1, 0));
+    assert_eq!(tail_rows().await, 1);
     let snapshot = laravel::db::query!("SELECT COUNT(*) FROM y_documents WHERE state IS NOT NULL")
         .scalar::<i64>()
         .await
@@ -304,18 +317,14 @@ async fn changes_fold_into_the_snapshot(app: Application) {
 }
 
 #[laravel::test(app = create_compacting)]
-async fn a_change_missing_its_dependency_waits_and_heals(app: Application) {
+async fn a_change_missing_its_dependency_is_kept_and_heals(app: Application) {
     let updates = edits(&["a", "b", "c", "d", "e", "f"]);
     // "a" never arrives until the end: everything after it is a causal gap.
     for (id, update) in updates.iter().enumerate().skip(1) {
         send(&app, update, id as i64).await;
     }
-    let (rows, pending) = tail_rows().await;
-    assert_eq!(rows, 5, "nothing behind the gap is deleted");
-    assert!(
-        pending >= 4,
-        "the compaction quarantined the gap ({pending} pending)"
-    );
+    // Compaction merged the gapped rows into the snapshot anyway.
+    assert_eq!(tail_rows().await, 1);
     assert_eq!(loaded(&app).await, "");
 
     send(&app, &updates[0], 0).await;

@@ -7,6 +7,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("key").unique();
             table.binary("state").nullable();
+            table.binary("state_vector").nullable();
             table.timestamps();
         })
         .await?;
@@ -15,9 +16,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.foreign_id("document_id").references("y_documents").cascade_on_delete();
             table.binary("payload");
-            table.boolean("pending").default(false);
             table.timestamp("created_at");
-            table.index(["document_id", "id"]);
+            table.index(["document_id"]);
         })
         .await
 }
