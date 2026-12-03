@@ -5,7 +5,7 @@
     template helpers. See "The Laravel page" in site/README.md. -#}
 {% block content %}
 <section class="pt-6 pb-14 sm:pt-14">
-  <p class="font-mono text-xs tracking-[0.14em] text-rose-500 uppercase">yrby-laravel · a separate package, built on yrby · experimental</p>
+  <p class="font-mono text-xs tracking-[0.14em] text-rose-500 uppercase">yrby-laravel · a separate package, built on yrby · beta</p>
   <h1 class="mt-3 max-w-3xl font-serif text-5xl leading-[1.02] font-normal tracking-tight text-zinc-100 sm:text-6xl">
     Collaborative editing for Laravel Rust
   </h1>
@@ -126,57 +126,24 @@ pub async fn body(
 
 <section class="border-t border-zinc-800/70 py-14">
   <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
-    One tag in the page.
+    One line in the page.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    Pass the document to the view, and <code>yrby_document</code> writes
-    its tag where the editor goes. The document knows its own URL, so you
-    never write one. There is no Echo to set up either: the route tells the
-    page where your Reverb server is.
+    A new Laravel Rust app is Inertia and React. Pass the document to the
+    page as a prop and give it to <code>useDocument</code>. The document
+    knows its own URL, so you never write one. There is no Echo to set up
+    either: the route tells the page where your Reverb server is.
   </p>
   <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
 // the page's handler
-view("post", data! { body => post.document("body") })
-{% endraw %}{% endfilter %}
-</div>
-  <div class="mt-5 max-w-2xl">{% filter highlight("html") %}{% raw %}
-{{ yrby_document(body) }}
+inertia::render("Post", props! { body => post.document("body") })
 {% endraw %}{% endfilter %}
 </div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    That renders
-    <code>&lt;yrby-document src="/yrby/post/42/body"&gt;</code>.
-  </p>
-  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    Import the element once and bind your editor in one listener. It fires
-    when a document has caught up with the server, for every tag in the
-    app, so a new model needs no new JavaScript. This is Tiptap:
-  </p>
-  <div class="mt-5 max-w-2xl">{% filter highlight("js") %}{% raw %}
-import "yrby-laravel/element";
-
-// Once for the whole app, whatever the model.
-document.addEventListener("yrby:synced", ({ target, detail }) => {
-  const editor = new Editor({
-    element: target,
-    extensions: [
-      StarterKit.configure({ undoRedo: false }),
-      Collaboration.configure({ document: detail.doc }),
-      CollaborationCaret.configure({ provider: detail.provider, user: detail.user }),
-    ],
-  });
-  detail.signal.addEventListener("abort", () => editor.destroy(), { once: true });
-});
-{% endraw %}{% endfilter %}
-</div>
-  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    A new Laravel Rust app is Inertia and React. There you pass the
-    document as a prop and give it to <code>useDocument</code>. The hook
-    opens the
-    document when the component mounts,
-    closes it when the component leaves, sends each change to the route,
-    and tells everyone else who this person is. It gives back a Yjs
-    document, so any editor with a Yjs binding works. This is Tiptap:
+    The hook opens the document when the component mounts, closes it when
+    the component leaves, sends each change to the route, and tells
+    everyone else who this person is. It gives back a Yjs document, so any
+    editor with a Yjs binding works. This is Tiptap:
   </p>
   <div class="mt-5 max-w-2xl">{% filter highlight("js") %}{% raw %}
 import { useDocument } from "yrby-laravel/react";
@@ -203,6 +170,62 @@ function Editor({ document, user, editable }) {
 {% endraw %}{% endfilter %}
 </div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    A Vue page has the same hook, from <code>yrby-laravel/vue</code>. It
+    gives back refs:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("html") %}{% raw %}
+<script setup>
+import { useDocument } from "yrby-laravel/vue";
+import Editor from "./Editor.vue";
+
+const props = defineProps(["body", "user"]);
+const { document, refused } = useDocument(() => props.body, { user: props.user });
+</script>
+
+<template>
+  <Editor v-if="document" :document="document" :user="user" :editable="!refused" />
+</template>
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    A page that is a template has a tag instead. Pass the document to the
+    view, and <code>yrby_document</code> writes the tag where the editor
+    goes:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// the page's handler
+view("post", data! { body => post.document("body") })
+{% endraw %}{% endfilter %}
+</div>
+  <div class="mt-5 max-w-2xl">{% filter highlight("html") %}{% raw %}
+{{ yrby_document(body) }}
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    That renders
+    <code>&lt;yrby-document src="/yrby/post/42/body"&gt;</code>.
+    Import the element once and bind your editor in one listener. It fires
+    when a document has caught up with the server, for every tag in the
+    app, so a new model needs no new JavaScript:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("js") %}{% raw %}
+import "yrby-laravel/element";
+
+// Once for the whole app, whatever the model.
+document.addEventListener("yrby:synced", ({ target, detail }) => {
+  const editor = new Editor({
+    element: target,
+    extensions: [
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: detail.doc }),
+      CollaborationCaret.configure({ provider: detail.provider, user: detail.user }),
+    ],
+  });
+  detail.signal.addEventListener("abort", () => editor.destroy(), { once: true });
+});
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     The browser side is
     <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="/docs/javascript-client">yrby-client</a>,
     the same package the Rails gems use, with a small layer for Reverb. The
@@ -210,7 +233,7 @@ function Editor({ document, user, editable }) {
     refuses a request,
     the document stops syncing and <code>refused</code> holds the status;
     the tag fires <code>yrby:refused</code>. <code>openDocument</code> is
-    what both call, for a page that wants neither.
+    what the hooks and the tag call, for a page that wants none of them.
   </p>
 </section>
 
@@ -393,7 +416,8 @@ impl Collaborative for Post {
     of this site documents the Rails side of the same design.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    It's experimental. Its tests run two people editing in real browser pages
+    It's in beta, as Laravel Rust is: releases before 1.0 may include
+    breaking changes. Its tests run two people editing in real browser pages
     against a small Laravel Rust app, and its sync and storage tests run on
     all four databases. It depends on a version of <code>yrby-core</code>
     that isn't released yet.
