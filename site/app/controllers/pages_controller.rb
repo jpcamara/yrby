@@ -1,18 +1,14 @@
 class PagesController < ApplicationController
   before_action :cache_page
 
-  # The Laravel page shows a Laravel Rust app in a frame. That app is served
-  # from this origin, under /laravel/live, by the proxy in front of both (see
-  # "The Laravel demo" in site/README.md), so only this page may hold a
-  # frame, and only one from here.
-  content_security_policy(only: :laravel) do |policy|
-    policy.frame_src :self
-  end
-
   def index; end
 
   def lexxy; end
 
+  # In production the proxy sends /laravel to a Laravel Rust app, which
+  # renders the page from site/laravel/views ("The Laravel page" in the
+  # README). A request only gets here where that app isn't in front: in
+  # development, or if the proxy's routes are ever removed.
   def laravel; end
 
   private
