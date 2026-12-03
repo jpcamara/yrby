@@ -51,6 +51,30 @@
       <span>You are <strong class="font-medium text-zinc-200" id="me">…</strong> · <span id="status">connecting</span> · here now: <span id="people">just you</span></span>
       <a id="share" class="text-accent underline decoration-rose-400/40 underline-offset-2" href="{{ path }}#try" target="_blank" rel="noopener">Open this room in another window ↗</a>
     </div>
+    {#- Each button names a command in the app's room.js, which shows the bar
+        once the document has synced. The .tb styles are the site's own. -#}
+    <div id="toolbar" class="mb-2 flex flex-wrap gap-1" role="toolbar" aria-label="Formatting" hidden>
+      <button type="button" data-command="bold" title="Bold" class="tb"><strong>B</strong></button>
+      <button type="button" data-command="italic" title="Italic" class="tb"><em>I</em></button>
+      <button type="button" data-command="underline" title="Underline" class="tb"><u>U</u></button>
+      <button type="button" data-command="strike" title="Strikethrough" class="tb"><s>S</s></button>
+      <button type="button" data-command="highlight" title="Highlight" class="tb"><mark>H</mark></button>
+      <button type="button" data-command="code" title="Inline code" class="tb font-mono">&lt;&gt;</button>
+      <button type="button" data-command="link" title="Link" class="tb">Link</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="heading" data-level="1" title="Heading 1" class="tb">H1</button>
+      <button type="button" data-command="heading" data-level="2" title="Heading 2" class="tb">H2</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="bulletList" title="Bullet list" class="tb">•≡</button>
+      <button type="button" data-command="orderedList" title="Numbered list" class="tb">1≡</button>
+      <button type="button" data-command="taskList" title="Task list" class="tb">☑≡</button>
+      <button type="button" data-command="blockquote" title="Quote" class="tb">"</button>
+      <button type="button" data-command="codeBlock" title="Code block" class="tb font-mono whitespace-nowrap">{ }</button>
+      <button type="button" data-command="horizontalRule" title="Divider" class="tb">—</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="undo" title="Undo" class="tb">Undo</button>
+      <button type="button" data-command="redo" title="Redo" class="tb">Redo</button>
+    </div>
     {{ yrby_document(body, id="editor", class="block") }}
   </div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
