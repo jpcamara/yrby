@@ -44,6 +44,10 @@ class LaravelPageTest < ActionDispatch::IntegrationTest
     assert_includes text, "{{ yrby_document(body) }}"
     assert_includes text, 'import "yrby-laravel/element";'
     assert_includes text, "useDocument(body, { user })"
+    assert_includes text, 'inertia::render("Post", props! { body => post.document("body") })'
+    assert_includes text, 'import { useDocument } from "yrby-laravel/vue";'
+    assert_operator text.index("useDocument(body, { user })"), :<, text.index("{{ yrby_document(body) }}")
+    refute_includes text, "experimental"
     assert_includes text, 'post.document("body").sync(&request).await'
     assert_includes text, 'post.document("body").to_html(&tiptap).await?'
     assert_includes text, 'DocumentOptions::new("body").encrypted()'
@@ -63,7 +67,7 @@ class LaravelPageTest < ActionDispatch::IntegrationTest
   test "every code sample is wrapped so its braces aren't read as template syntax" do
     samples = page.scan(/\{% filter highlight\("\w+"\) %\}(.*?)\{% endfilter %\}/m).flatten
 
-    assert_equal 11, samples.size
+    assert_equal 13, samples.size
     samples.each { |sample| assert_match(/\A\{% raw %\}.*\{% endraw %\}\z/m, sample) }
   end
 end

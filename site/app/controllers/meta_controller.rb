@@ -53,9 +53,10 @@ class MetaController < ApplicationController
       a form helper, and a generator. It saves the rendered HTML back to the
       record after each change. See #{canonical_host}/lexxy.
 
-      For Laravel Rust, the experimental yrby-laravel package runs the same
+      For Laravel Rust, the yrby-laravel package, in beta, runs the same
       design in Rust: a service provider, one line per model for a route your
-      policy guards, and one tag in the page, over HTTP and Reverb. Server
+      policy guards, and one line in the page (a React or Vue hook, or a tag
+      in a template), over HTTP and Reverb. Server
       code can edit a document too, and render it as HTML. See
       #{canonical_host}/laravel.
 
