@@ -523,44 +523,71 @@ database is kept across deploys.
 mode, without the development and test groups), installs and builds the
 frontend with bun, and runs `bin/rails db:prepare`.
 
-#### The Laravel demo
+#### The Laravel page
 
-The frame on `/laravel` is a second app on the same server: `examples/live`
-of [yrby-laravel](https://github.com/jpcamara/yrby-laravel), a Laravel Rust
-app. It has three parts.
+`/laravel` isn't served by this app. A second app on the same server
+renders it: `examples/live` of
+[yrby-laravel](https://github.com/jpcamara/yrby-laravel), a Laravel Rust
+app, so the page about yrby-laravel runs on it. It has four parts.
 
-`.hatchbox/laravel-live`, which the build runs last, downloads the app from
-yrby-laravel's `live` release into `~/yrby-laravel-live` and runs its
-`install`. That writes its `.env` and migrates its own SQLite database, in
+**The templates** are here, in `site/laravel/views`, and are
+[MiniJinja](https://docs.rs/minijinja), which Laravel Rust renders:
+
+- `room.html` is the page. The app's handler gives it `body` (the room's
+  document URL), `path` (the room's own URL), `base` (`/laravel`) and
+  `shared` (whether the visitor came by a room's link). Code samples go in
+  `{% filter highlight("rust") %}` blocks, which the app highlights with
+  the same highlighter and theme as the docs pages. Wrap each sample in
+  `{% raw %}` so its braces aren't read as template syntax.
+- `layout.html` is a copy of `app/views/layouts/application.html.erb`:
+  the head, the header and the footer. It has to be a copy, because one is
+  ERB and the other MiniJinja. `test/laravel_page_test.rb` fails when the
+  header or footer here stops matching the real one, so a change to the
+  layout means the same change there.
+- Tailwind scans the directory (`@source` in `frontend/css/site.css`), so
+  classes used only on this page are still in `site.css`.
+
+**The install step**, `.hatchbox/laravel-live`, runs last in the build. It
+downloads the app from yrby-laravel's `live` release into
+`~/yrby-laravel-live`, copies the templates over the app's own, filling in
+the stylesheet's digest and the gem's version, and runs the app's
+`install`, which writes its `.env` and migrates its own SQLite database in
 that directory's `storage/`. GitHub Actions builds the release, so the
 server never compiles Rust. If the download fails, the site still deploys
-and the demo stays on the version it had.
+and the page stays on the version it had. A change to the page's copy only
+needs a deploy of this repository. A change to what the app does needs a
+new build there first.
 
-Two Hatchbox processes run it. They start with an empty environment, so the
-site's variables don't reach the app, which reads its own `.env`:
+**Two Hatchbox processes** run the app. They start with an empty
+environment, so the site's variables don't reach it, and it reads its own
+`.env`:
 
 ```
 cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-live
 cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-live reverb:start
 ```
 
-And the app's custom Caddy config (the "Caddyfile" setting of the Hatchbox
-app) sends two paths to them, with the path taken off:
+**The app's custom Caddy config** (the "Caddyfile" setting of the Hatchbox
+app) sends three paths to them, with `/laravel` taken off:
 
 ```
-handle_path /laravel/live/* {
-	reverse_proxy 127.0.0.1:4710
-}
 handle_path /laravel/reverb/* {
 	reverse_proxy 127.0.0.1:4711
+}
+handle_path /laravel/* {
+	reverse_proxy 127.0.0.1:4710
+}
+handle /laravel {
+	rewrite * /
+	reverse_proxy 127.0.0.1:4710
 }
 ```
 
 **That setting replaces Hatchbox's routing for the app. It doesn't add to
-it.** Set to those two blocks alone, Caddy answers every other URL with an
+it.** Set to those blocks alone, Caddy answers every other URL with an
 empty page, which is what happened for about a minute on 2026-12-03. So the
 setting holds Hatchbox's own block first, copied from what it generates,
-and then the two routes:
+and then the routes above:
 
 ```
 log
@@ -588,13 +615,6 @@ reverse_proxy @notStatic 127.0.0.1:9000 {
 	header_up X-Request-Start {time.now.unix_ms}
 	stream_close_delay 5m
 }
-
-handle_path /laravel/live/* {
-	reverse_proxy 127.0.0.1:4710
-}
-handle_path /laravel/reverb/* {
-	reverse_proxy 127.0.0.1:4711
-}
 ```
 
 - `127.0.0.1:9000` is the port Hatchbox gave the site's `web` process. If
@@ -603,12 +623,15 @@ handle_path /laravel/reverb/* {
   entry in the app's activity log, which prints the whole Caddyfile.
 - After any change to it, check that a page has content, not only that it
   answers 200: `curl -s https://yrby.dev/ | wc -c`.
-- To take the demo down, clear the setting and remove the two processes.
+- If the Laravel app is down, `/laravel` is an error page. The rest of the
+  site doesn't depend on it.
+- To go back to a page this app renders, remove the three routes from the
+  setting and restore the `laravel` action, route and view from this
+  repository's history.
 
-The frame is same-origin, so the page's CSP allows `frame-src 'self'` for
-`/laravel` only (`PagesController`), and the Laravel app answers with
-`X-Frame-Options: SAMEORIGIN`. The app sets no cookies. Its limits on what
-a visitor can do are in its own README.
+The page sends the site's content security policy in a `<meta>` tag, since
+its headers come from the Laravel app. The app sets no cookies. Its limits
+on what a visitor can do are in its own README.
 
 ### Cloudflare in front
 

@@ -74,6 +74,8 @@
 @source "../src";
 @source "../../app/views";
 @source "../../app/helpers";
+/* The /laravel page, which a Laravel Rust app renders (site/laravel). */
+@source "../../laravel/views";
 
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -384,12 +386,16 @@
   }
 
   /* Remote carets (CollaborationCursor). */
-  .collaboration-cursor__caret {
+  /* Tiptap 2 calls them cursors and Tiptap 3 carets. The /laravel page's
+   * editor is Tiptap 3. */
+  .collaboration-cursor__caret,
+  .collaboration-carets__caret {
     @apply pointer-events-none relative -mx-px border-x border-current
            break-normal;
   }
 
-  .collaboration-cursor__label {
+  .collaboration-cursor__label,
+  .collaboration-carets__label {
     @apply absolute -top-5 -left-px rounded-sm rounded-bl-none px-1.5 py-0.5
            text-[0.65rem] leading-normal font-semibold whitespace-nowrap
            text-ink select-none;
