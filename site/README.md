@@ -625,9 +625,9 @@ reverse_proxy @notStatic 127.0.0.1:9000 {
   answers 200: `curl -s https://yrby.dev/ | wc -c`.
 - If the Laravel app is down, `/laravel` is an error page. The rest of the
   site doesn't depend on it.
-- To go back to a page this app renders, remove the three routes from the
-  setting and restore the `laravel` action, route and view from this
-  repository's history.
+- Without those routes, `/laravel` reaches this app, which answers with a
+  short page saying where the real one lives (`pages#laravel`). That is
+  also what the page is in development.
 
 The page sends the site's content security policy in a `<meta>` tag, since
 its headers come from the Laravel app. The app sets no cookies. Its limits

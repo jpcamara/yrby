@@ -22,36 +22,14 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_includes response.headers["cache-control"], "public"
   end
 
-  test "the laravel page renders its samples and is cacheable" do
+  test "without the Laravel app in front, /laravel says where the page lives" do
     get "/laravel"
 
     assert_response :success
     assert_includes response.body, "Collaborative editing for Laravel Rust"
-    assert_includes response.body, "YrbyServiceProvider"
-    # The highlighter wraps tokens in spans, so read the samples as text.
-    text = CGI.unescapeHTML(response.body.gsub(/<[^>]+>/, ""))
-
-    assert_includes text, "route.documents(PostPolicy::edit);"
-    assert_includes text, 'view("post", data! { body => post.document("body") })'
-    assert_includes text, "{{ yrby_document(body) }}"
-    assert_includes text, 'import "yrby-laravel/element";'
-    refute_includes text, "channel.documents"
-    assert_includes text, "useDocument(body, { user })"
-    assert_includes text, 'post.document("body").sync(&request).await'
-    assert_includes text, 'post.document("body").to_html(&tiptap).await?'
-    assert_includes text, "ProseMirror::tiptap()"
-    refute_includes text, "Inject<Yrby>"
-    refute_includes text, "lexxy()"
-    assert_includes text, 'DocumentOptions::new("body").encrypted()'
-    refute_includes response.body, "grant"
-    assert_includes response.body, "openDocument"
-    # The demo is a Laravel Rust app in a frame, served from this origin, so
-    # this page alone may hold a frame.
-    assert_includes response.body, %(<iframe src="/laravel/live/")
-    assert_includes response.headers["content-security-policy"], "frame-src 'self'"
-    assert_includes response.body, "morph_many"
-    assert_includes response.body, %(<link rel="canonical" href="https://yrby.example.com/laravel">)
-    assert_includes response.headers["cache-control"], "public"
+    assert_includes response.body, "isn't in front of this site right now"
+    assert_includes response.body, "https://github.com/jpcamara/yrby-laravel"
+    assert_equal "'none'", response.headers["content-security-policy"][/frame-src ([^;]+)/, 1]
   end
 
   test "the home page has canonical, Open Graph, and JSON-LD tags" do
