@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Installs or updates the Laravel Rust demo that the /laravel page shows in a
+# frame. It is examples/live of jpcamara/yrby-laravel, built there by GitHub
+# Actions and published as that repository's `live` release, so this server
+# never compiles Rust.
+#
+# The app lives outside the release directories, in ~/yrby-laravel-live, with
+# its own SQLite database and settings. Two Hatchbox processes run it, and
+# Caddy sends /laravel/live/* and /laravel/reverb/* to them. See "The Laravel
+# demo" in site/README.md.
+set -euo pipefail
+
+app="$HOME/yrby-laravel-live"
+release="https://github.com/jpcamara/yrby-laravel/releases/download/live/yrby-laravel-live-x86_64-linux.tar.gz"
+
+new="$app.new"
+rm -rf "$new"
+mkdir -p "$new" "$app"
+curl -fsSL --retry 3 "$release" | tar -xz -C "$new"
+
+# Moved into place one by one, so the running processes keep the files they
+# have open until the deploy restarts them. storage/, .env and .secrets stay.
+for item in "$new"/*; do
+  rm -rf "$app/$(basename "$item")"
+  mv "$item" "$app/"
+done
+rm -rf "$new"
+
+# The site's origin, the paths Caddy serves the app and Reverb under, and
+# the local ports the two processes listen on.
+"$app/install" https://yrby.dev /laravel/live /laravel/reverb 4710 4711
+echo "laravel-live: $(cat "$app/REVISION")"

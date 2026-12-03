@@ -10,3 +10,7 @@ bundle config set --local without "development test"
 bundle install
 (cd frontend && bun install --frozen-lockfile && bun run build)
 bin/rails db:prepare
+
+# The Laravel Rust demo on /laravel. The site doesn't depend on it, so a
+# failure here keeps whatever version is already installed.
+"$RELEASE_DIR/.hatchbox/laravel-live" || echo "laravel-live: not updated"

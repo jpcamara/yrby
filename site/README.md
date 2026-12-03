@@ -523,6 +523,44 @@ database is kept across deploys.
 mode, without the development and test groups), installs and builds the
 frontend with bun, and runs `bin/rails db:prepare`.
 
+#### The Laravel demo
+
+The frame on `/laravel` is a second app on the same server: `examples/live`
+of [yrby-laravel](https://github.com/jpcamara/yrby-laravel), a Laravel Rust
+app. It has three parts.
+
+`.hatchbox/laravel-live`, which the build runs last, downloads the app from
+yrby-laravel's `live` release into `~/yrby-laravel-live` and runs its
+`install`. That writes its `.env` and migrates its own SQLite database, in
+that directory's `storage/`. GitHub Actions builds the release, so the
+server never compiles Rust. If the download fails, the site still deploys
+and the demo stays on the version it had.
+
+Two Hatchbox processes run it. They start with an empty environment, so the
+site's variables don't reach the app, which reads its own `.env`:
+
+```
+cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-live
+cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-live reverb:start
+```
+
+And the app's custom Caddy config sends two paths to them, with the path
+taken off. Everything else still goes to the site:
+
+```
+handle_path /laravel/live/* {
+	reverse_proxy 127.0.0.1:4710
+}
+handle_path /laravel/reverb/* {
+	reverse_proxy 127.0.0.1:4711
+}
+```
+
+The frame is same-origin, so the page's CSP allows `frame-src 'self'` for
+`/laravel` only (`PagesController`), and the Laravel app answers with
+`X-Frame-Options: SAMEORIGIN`. The app sets no cookies. Its limits on what
+a visitor can do are in its own README.
+
 ### Cloudflare in front
 
 Cloudflare's free tier is worth putting in front of any of these, for two
