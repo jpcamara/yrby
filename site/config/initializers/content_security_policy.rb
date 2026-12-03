@@ -22,7 +22,8 @@ Rails.application.configure do
     # writes Lexxy's two stylesheet chevrons out as files (frontend/build.mjs).
     # So even a data: URL that got into a page can't render as an image.
     policy.img_src     :self
-    # No demo plays audio or video, and nothing is embedded in a frame.
+    # No demo plays audio or video, and nothing is embedded in a frame. The
+    # Laravel page is the exception: PagesController lets it frame this origin.
     policy.media_src   :none
     policy.frame_src   :none
     # The cable is same-origin, but browsers differ on whether 'self' covers a

@@ -37,6 +37,25 @@
 
 <section class="border-t border-zinc-800/70 py-14">
   <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Try it. This one is running on Laravel Rust.
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    The frame below isn't this site's Rails app. It is a small Laravel Rust
+    app using yrby-laravel, with its own database and its own Reverb. You
+    have a room to yourself: open it in another window and type in either.
+  </p>
+  <iframe src="/laravel/live/" title="A collaborative editor served by a Laravel Rust app"
+          loading="lazy" class="mt-6 h-96 w-full max-w-3xl rounded-xl border border-zinc-800 bg-zinc-950"></iframe>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Nobody signs in here, so the app limits what a visitor can do in other
+    ways, and deletes a room after a day without changes. Its source is
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://github.com/jpcamara/yrby-laravel/tree/main/examples/live">examples/live</a>
+    in the yrby-laravel repository.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
     Your policies decide who edits.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
