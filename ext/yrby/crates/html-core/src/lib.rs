@@ -20,6 +20,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use yrs::{Any, Number, Out, ReadTxn, Xml};
 
+mod rule_set;
+pub use rule_set::{Callback, Node, RuleSet};
+
 /// One piece of renderer output. `Html` is finished markup; `Deferred` is a
 /// callback node whose markup the caller supplies after the render, carrying
 /// everything needed to produce it. Content nests, so callback nodes inside
@@ -173,6 +176,7 @@ pub fn flatten(segments: Vec<Segment>) -> Flattened {
 
 /// A piece of an attribute value or text template: a literal, or a reference
 /// to one of the node's stored attributes.
+#[derive(Clone)]
 pub enum AttrPart {
     Lit(String),
     Ref(String),
@@ -258,6 +262,7 @@ pub enum Content {
 }
 
 /// One node rule: markup as data, or a deferral to the caller.
+#[derive(Clone)]
 pub enum NodeRule {
     /// Render natively: the element, its attribute/text templates, and what
     /// goes inside it.
@@ -275,11 +280,13 @@ pub enum NodeRule {
 
 /// A custom mark (ProseMirror only): a wrapping tag with attributes read from
 /// the mark's own value map.
+#[derive(Clone)]
 pub struct MarkRule {
     pub tag: String,
     pub attrs: Vec<(String, Vec<AttrPart>)>,
 }
 
+#[derive(Clone, Default)]
 pub struct Rules {
     pub nodes: HashMap<String, NodeRule>,
     pub marks: HashMap<String, MarkRule>,

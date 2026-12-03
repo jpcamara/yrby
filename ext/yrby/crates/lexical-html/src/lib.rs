@@ -4,15 +4,15 @@
 //!
 //! This renders core Lexical: paragraphs, headings, quotes, code blocks,
 //! lists and list items, tables, horizontal rules, links, and the whole
-//! text-format model. Lexxy's additions live in the Ruby layer, as the
-//! `Y::Lexxy` renderer's rule set: its own node types (attachments,
-//! galleries, `early_escape_code`, `horizontal_divider`) and its decorations
-//! of core nodes (the figure around a table, header-cell styling, the
-//! nested-list-item class). That rule set uses the same extension API
-//! applications use. `Y::Lexical` is the core base class. The byte-parity
-//! guarantee is held there too: the Ruby fixture tests and the
-//! headless-Chrome end-to-end run pin `Y::Lexxy#to_html` against a real
-//! editor's serialized value. The tests in this crate pin core output as
+//! text-format model. Lexxy's additions are a rule set on top,
+//! [`Lexical::lexxy`] here and `Y::Lexxy` in the Ruby gem: its own node
+//! types (attachments, galleries, `early_escape_code`, `horizontal_divider`)
+//! and its decorations of core nodes (the figure around a table, header-cell
+//! styling, the nested-list-item class). That rule set is built with the
+//! same rules applications use. The byte-parity guarantee is held on the
+//! rule set: the tests in `renderer.rs`, the Ruby fixture tests, and the
+//! gem's headless-Chrome end-to-end run pin the output against a real
+//! editor's serialized value. The tests in this file pin core output as
 //! regression goldens. Stock Lexical has no canonical serializer to capture
 //! from.
 //!
@@ -65,6 +65,12 @@ mod readme_examples {}
 // The full rules surface, re-exported: depend on this crate alone;
 // yjs-html-core is an internal implementation crate.
 pub use yjs_html_core::*;
+
+mod renderer;
+mod text;
+pub use renderer::Lexical;
+pub use text::text;
+
 use yrs::types::text::YChange;
 use yrs::{
     Any, GetString, Map, Number, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment,
@@ -1012,7 +1018,7 @@ mod tests {
     /// golden (`.core.html`). Stock Lexical has no canonical serializer to
     /// capture against, so this is a self-pinned regression guard; the
     /// external truth — byte parity with a real Lexxy editor's value — is
-    /// held at the Ruby layer, where `Y::Lexxy` completes the schema.
+    /// held in `renderer.rs`, where `Lexical::lexxy` completes the schema.
     /// The pair was captured together from one live
     /// editor session: `lexxy_full.bin` is the synced Yjs state, `lexxy_full.html`
     /// is `lexxy-editor.value` for the same document. It covers every block and
@@ -1052,7 +1058,7 @@ mod tests {
         // The golden already proves these; name the load-bearing core
         // structures so a regression fails with the one it broke. (The
         // fixture's Lexxy-only nodes — attachments, its code type — are
-        // covered at the Ruby layer, where the Lexxy rules render them.)
+        // covered in `renderer.rs`, where the Lexxy rules render them.)
         for (what, probe) in [
             ("list nested in a table cell", "<td><ul><li"),
             ("quote in a table cell", "<td><blockquote>"),

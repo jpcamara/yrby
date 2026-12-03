@@ -1,11 +1,12 @@
 # prosemirror-yjs-html
 
-Renders a [ProseMirror](https://prosemirror.net) document to HTML from its
-Yjs representation, using [yrs](https://crates.io/crates/yrs). It covers
-prosemirror-schema-basic plus the prosemirror-tables family. It reads both
-naming styles editors use: Tiptap's `bulletList` and `bold`, and
-prosemirror-schema-basic's `bullet_list` and `strong`. The tests pin the
-output byte-for-byte to fixtures captured from a live Tiptap editor.
+Renders a [ProseMirror](https://prosemirror.net) document to HTML and plain
+text from its Yjs representation, using [yrs](https://crates.io/crates/yrs),
+with no browser or Node. It covers prosemirror-schema-basic, the
+prosemirror-tables family, and [Tiptap](https://tiptap.dev)'s extension
+nodes. It reads both naming styles editors use: Tiptap's `bulletList` and
+`bold`, and prosemirror-schema-basic's `bullet_list` and `strong`. The tests
+pin the output byte-for-byte to fixtures captured from a live Tiptap editor.
 
 ## Usage
 
@@ -16,7 +17,81 @@ yrs = { version = "0.28", features = ["sync"] }
 ```
 
 The input is a Yjs update: bytes from a durable store, from a provider, or
-from `Y.encodeStateAsUpdate` in the browser.
+from `Y.encodeStateAsUpdate` in the browser. Load it into a `yrs::Doc`, then
+ask a renderer for HTML or plain text.
+
+```rust,no_run
+use prosemirror_yjs_html::ProseMirror;
+use yrs::updates::decoder::Decode;
+use yrs::{Doc, Transact, Update};
+
+let update_bytes: Vec<u8> = std::fs::read("document.bin").unwrap();
+
+let doc = Doc::new();
+doc.transact_mut()
+    .apply_update(Update::decode_v1(&update_bytes).unwrap())
+    .unwrap();
+
+let tiptap = ProseMirror::tiptap();
+let html = tiptap.to_html(&doc);
+// => Some("<h1>Heading One</h1><p>…</p>"), or None when the document has no
+//    "default" root or the root isn't ProseMirror-shaped (a Lexical document).
+let text = tiptap.to_text(&doc);
+// => Some("Heading One\n…"), one line per block, for search and previews.
+```
+
+`ProseMirror::tiptap()` is core ProseMirror plus Tiptap's extension nodes:
+task lists, mentions, and the details family. Its output matches a Tiptap
+editor's own `getHTML()` byte for byte on the fixture documents. Tables come
+out as a plain `<table><tbody>`, without the column widths Tiptap's editor
+adds on screen. `ProseMirror::new()` is core ProseMirror alone, for an editor
+that isn't Tiptap.
+
+`to_html` and `to_text` read the `"default"` root, the one Tiptap's
+Collaboration extension uses. One doc can hold several roots, so
+`to_html_in(&doc, "content")` and `to_text_in` take the name your editor
+binds.
+
+## Your own nodes and marks
+
+Apps add their own node types. A rule tells the renderer how to draw one,
+and your rules are checked first, so a rule can also change how a built-in
+node renders.
+
+```rust,no_run
+use prosemirror_yjs_html::{escape_attr, Content, ProseMirror, Rules};
+
+let tiptap = ProseMirror::tiptap()
+    // A function, for a node that needs logic. `node.content` is the node's
+    // children, already rendered.
+    .node("callout", Content::Blocks, |node| {
+        let kind = node.text("kind").unwrap_or_default();
+        // Collaborators write these attribute values, so escape them.
+        format!(
+            r#"<aside class="callout callout--{}">{}</aside>"#,
+            escape_attr(&kind),
+            node.content
+        )
+    })
+    // Or markup as data, in the JSON form described below.
+    .rules(
+        Rules::parse(
+            r#"{"marks": {"comment": {"tag": "span",
+                "attrs": [["data-comment-id", [{"ref": "id"}]]]}}}"#,
+        )
+        .unwrap(),
+    );
+```
+
+`tiptap.unknown_types(&doc)` lists the node types in a document that nothing
+covers yet. A renderer is cheap to clone and safe to share between threads,
+so build it once. A function rule runs after the document read has finished,
+never while the document is locked.
+
+## Lower level: transactions and segments
+
+The rest of this page is the layer underneath, for callers that hold their
+own transaction or want to fill in callback nodes themselves.
 
 ```rust,no_run
 use yrs::updates::decoder::Decode;
@@ -32,12 +107,9 @@ doc.transact_mut()
 let txn = doc.transact();
 let fragment = txn.get_xml_fragment("default").expect("Tiptap's default root");
 let html = prosemirror_yjs_html::render(&txn, &fragment);
-// => Some("<h1>Heading One</h1><p>…</p>") — or None if the fragment
-//    isn't ProseMirror-shaped (e.g. a Lexical document).
+// Core ProseMirror only, with no rules.
+let text = prosemirror_yjs_html::text(&txn, &fragment);
 ```
-
-One doc can hold several fragments. Pass the root name your editor binds.
-`render` returns `None` when the fragment is not ProseMirror-shaped.
 
 ## Declarative rules
 

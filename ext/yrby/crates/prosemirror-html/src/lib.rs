@@ -13,14 +13,15 @@
 //! the prosemirror-tables family. That is paragraphs, headings, blockquotes,
 //! code blocks, bullet and ordered lists, images, hard breaks, horizontal
 //! rules, and tables as semantic `<table><tbody>…`, without the
-//! `<colgroup>` and `min-width` styling an editor view injects. Tiptap's
-//! extension nodes (task lists, mentions, the details family) live in the
-//! Ruby layer as the `Y::Tiptap` renderer's rule set, built on the same
-//! extension API applications use. `Y::ProseMirror` is the core base class.
-//! The output follows `ueberdosis/tiptap-php`. With `Y::Tiptap`'s rules it
-//! matches Tiptap's own `getHTML()` byte for byte on the captured fixtures.
-//! That guarantee is held at the Ruby layer. Where a fixture contains
-//! Tiptap-only nodes, the tests here pin core output as goldens.
+//! `<colgroup>` and `min-width` styling an editor view injects.
+//!
+//! Tiptap's extension nodes (task lists, mentions, the details family) are a
+//! rule set on top, built with the same rules applications use:
+//! [`ProseMirror::tiptap`] here, and `Y::Tiptap` in the Ruby gem. The output
+//! follows `ueberdosis/tiptap-php`. With Tiptap's rules it matches Tiptap's
+//! own `getHTML()` byte for byte on the captured fixtures, which the tests
+//! in `renderer.rs` hold. Where a fixture contains Tiptap-only nodes, the
+//! tests in this file pin core output as goldens.
 //!
 //! Marks stay native on purpose. Mark serialization is text-run machinery
 //! (nesting order, textStyle's CSS, code's exclusivity) that the rule system
@@ -49,6 +50,12 @@ mod readme_examples {}
 // The full rules surface, re-exported: depend on this crate alone;
 // yjs-html-core is an internal implementation crate.
 pub use yjs_html_core::*;
+
+mod renderer;
+mod text;
+pub use renderer::ProseMirror;
+pub use text::text;
+
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::{
@@ -986,8 +993,8 @@ mod tests {
     /// Core rendering of the captured Tiptap document, pinned as a golden
     /// (`.core.html`). The task list renders through the unknown-container
     /// fallback here (unwrapped children); the external truth — byte parity
-    /// with the editor's own `getHTML()` — is held at the Ruby layer, where
-    /// `Y::Tiptap` completes the schema. The fixture covers headings, every
+    /// with the editor's own `getHTML()` — is held in `renderer.rs`, where
+    /// `ProseMirror::tiptap` completes the schema. The fixture covers headings, every
     /// mark and combination, links, escaping, blockquote, nested bullet and
     /// ordered lists (with a `start`), a task list, code blocks with and
     /// without a language, a hard break, a horizontal rule, an image, and
@@ -1082,7 +1089,7 @@ mod tests {
     /// Core rendering of the captured mention document, pinned as a golden
     /// (`.core.html`). Mention is a Tiptap extension node — an atom with no
     /// children — so core renders it to nothing; parity with the editor's
-    /// `getHTML()` is held at the Ruby layer by `Y::Tiptap`. The fixture
+    /// `getHTML()` is held in `renderer.rs` by `ProseMirror::tiptap`. The fixture
     /// holds one mention with a label, one with only an id, and a link
     /// carrying class and title.
     #[test]
