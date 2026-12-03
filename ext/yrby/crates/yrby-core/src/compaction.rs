@@ -12,7 +12,9 @@
 //! merged into the snapshot, gap and all, and heals when the missing update
 //! arrives, as with any Yjs peer.
 
-use crate::protocol::{diff_update, extend_state_vector, state_vector_of};
+use crate::protocol::{
+    buildable_update, check_update, diff_update, extend_state_vector, reparented,
+};
 
 pub type CompactionError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -38,12 +40,25 @@ fn merge(
     tail: impl IntoIterator<Item = Vec<u8>>,
 ) -> Result<Vec<u8>, CompactionError> {
     let parts: Vec<Vec<u8>> = state.map(<[u8]>::to_vec).into_iter().chain(tail).collect();
-    Ok(yrs::merge_updates_v1(&parts)?)
+    // Stored bytes are checked like any others before yrs decodes them: a
+    // row written by something other than the engine gets an error here,
+    // not whatever yrs would do with it.
+    for part in &parts {
+        check_update(part)?;
+    }
+    let merged = yrs::merge_updates_v1(&parts)?;
+    // A document can always be built from what a merge returns: see
+    // `buildable_update`. A row can turn out to hold an item with no place
+    // in the document only once it is next to the rest.
+    Ok(reparented(&merged)?.unwrap_or(merged))
 }
 
 /// The document a load serves: the snapshot plus every tail row, merged as
 /// bytes so an unhealed gap rides along and a peer heals it when the missing
 /// update arrives. `None` for a document with nothing stored.
+///
+/// A yrs document can be built from what this returns, whatever a client
+/// sent: see [`buildable_update`].
 ///
 /// Read the tail *before* the snapshot. A compaction that commits between the
 /// two reads then pairs a fresh snapshot with rows it already holds (merging
@@ -54,7 +69,7 @@ pub fn merged_state(
     tail: &[Vec<u8>],
 ) -> Result<Option<Vec<u8>>, CompactionError> {
     if tail.is_empty() {
-        return Ok(state.map(<[u8]>::to_vec));
+        return Ok(state.map(buildable_update).transpose()?);
     }
     merge(state, tail.iter().cloned()).map(Some)
 }
@@ -66,7 +81,8 @@ pub fn compact(
 ) -> Result<Compaction, CompactionError> {
     let state = merge(state, rows.iter().map(|(_, payload)| payload.clone()))?;
     Ok(Compaction {
-        state_vector: state_vector_of(&state)?,
+        // The merge's own output, which needs no second check.
+        state_vector: yrs::encode_state_vector_from_update_v1(&state)?,
         state,
         delete: rows.iter().map(|(id, _)| *id).collect(),
     })
@@ -117,6 +133,7 @@ pub fn sync_diff(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::state_vector_of;
     use yrs::updates::decoder::Decode;
     use yrs::updates::encoder::Encode;
     use yrs::{Doc, GetString, ReadTxn, StateVector, Text, Transact, Update};
@@ -149,6 +166,96 @@ mod tests {
             apply(&doc, update);
         }
         text.get_string(&doc.transact())
+    }
+
+    // One client's text, with that client's id: the first block of the
+    // document is (1, 0).
+    fn ada_writes(content: &str) -> Vec<u8> {
+        let doc = Doc::with_client_id(1);
+        let text = doc.get_or_insert_text("t");
+        text.insert(&mut doc.transact_mut(), 0, content);
+        doc.transact()
+            .encode_state_as_update_v1(&StateVector::default())
+    }
+
+    // A row can hold an item with no place in the document: one that names
+    // a run of text as its parent (see `protocol::buildable_update`). It is
+    // stored like any row. What a load and a compaction return builds all
+    // the same, whichever of the two arrived first and wherever the
+    // snapshot was taken.
+    #[test]
+    fn a_load_and_a_compaction_build_whatever_was_stored() {
+        let honest = ada_writes("hello");
+        // Client 66: "xy", inside Ada's text.
+        let orphan = vec![1, 1, 66, 0, 4, 0, 1, 0, 2, b'x', b'y', 0];
+        let later = {
+            let doc = Doc::with_client_id(2);
+            apply(&doc, &honest);
+            let text = doc.get_or_insert_text("t");
+            let mut txn = doc.transact_mut();
+            text.insert(&mut txn, 5, " world");
+            txn.encode_update_v1()
+        };
+        let unbuildable = yrs::merge_updates_v1([&honest, &orphan]).unwrap();
+        assert!(
+            Doc::new()
+                .transact_mut()
+                .apply_update(Update::decode_v1(&unbuildable).unwrap())
+                .is_err(),
+            "yrs builds it now"
+        );
+
+        for order in [[&honest, &orphan, &later], [&orphan, &later, &honest]] {
+            let rows: Vec<(i64, Vec<u8>)> = order
+                .iter()
+                .enumerate()
+                .map(|(id, row)| (id as i64, row.to_vec()))
+                .collect();
+            let tail: Vec<Vec<u8>> = order.iter().map(|row| row.to_vec()).collect();
+
+            // Loaded from the rows alone.
+            let loaded = merged_state(None, &tail).unwrap().unwrap();
+            assert_eq!(text_of(&[loaded]), "hello world");
+
+            // Compacted at every point, then loaded with the rest as tail.
+            for split in 0..=rows.len() {
+                let compacted = compact(None, &rows[..split]).unwrap();
+                assert_eq!(compacted.delete.len(), split);
+                let loaded = merged_state(Some(&compacted.state), &tail[split..])
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(text_of(&[loaded]), "hello world", "split at {split}");
+                // And compacted again, the snapshot itself builds.
+                let again = compact(Some(&compacted.state), &rows[split..]).unwrap();
+                assert_eq!(text_of(std::slice::from_ref(&again.state)), "hello world");
+                // The item's clocks are still counted: nobody is asked to
+                // send it again.
+                assert_eq!(
+                    again.state_vector,
+                    state_vector_of(&yrs::merge_updates_v1(&tail).unwrap()).unwrap()
+                );
+            }
+        }
+
+        // A snapshot written before this was done is read the same way.
+        let loaded = merged_state(Some(&unbuildable), &[]).unwrap().unwrap();
+        assert_eq!(text_of(&[loaded]), "hello");
+    }
+
+    // Stored rows are checked before yrs decodes them, like anything else.
+    #[test]
+    fn stored_rows_are_checked_before_they_are_decoded() {
+        let honest = ada_writes("hello");
+        let mut deep = vec![1, 1, 9, 0, 8, 1, 1, b't', 1];
+        deep.extend([117, 1].repeat(100_000));
+        deep.extend([126, 0]);
+        assert!(merged_state(Some(&honest), std::slice::from_ref(&deep)).is_err());
+        assert!(merged_state(Some(&deep), &[]).is_err());
+        assert!(compact(Some(&honest), &[(1, deep.clone())]).is_err());
+        assert!(sync_state(None, std::slice::from_ref(&deep)).is_err());
+        // A peer's state vector is the client's own bytes.
+        let billions = [0xff, 0xff, 0xff, 0xff, 0x0f];
+        assert!(sync_diff(Some(&honest), &[], &billions).is_err());
     }
 
     #[test]
@@ -186,7 +293,14 @@ mod tests {
     #[test]
     fn merged_state_of_nothing_is_none() {
         assert_eq!(merged_state(None, &[]).unwrap(), None);
-        assert_eq!(merged_state(Some(b"s"), &[]).unwrap(), Some(b"s".to_vec()));
+        // A snapshot with no tail is served as it is.
+        let snapshot = edits(&["a"]).remove(0);
+        assert_eq!(
+            merged_state(Some(&snapshot), &[]).unwrap(),
+            Some(snapshot.clone())
+        );
+        // Checked first, like anything else on its way to yrs.
+        assert!(merged_state(Some(b"s"), &[]).is_err());
     }
 
     #[test]
