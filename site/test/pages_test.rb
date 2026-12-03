@@ -31,9 +31,11 @@ class PagesTest < ActionDispatch::IntegrationTest
     # The highlighter wraps tokens in spans, so read the samples as text.
     text = CGI.unescapeHTML(response.body.gsub(/<[^>]+>/, ""))
 
-    assert_includes text, 'route.document("/posts/{post}/body", "body", PostPolicy::edit);'
+    assert_includes text, "route.documents(PostPolicy::edit);"
+    assert_includes text, '<yrby-document src="/yrby/post/42/body"></yrby-document>'
+    assert_includes text, 'import "yrby-laravel/element";'
     refute_includes text, "channel.documents"
-    assert_includes text, "useDocument(`/posts/${post.id}/body`, { user })"
+    assert_includes text, "useDocument(`/yrby/post/${post.id}/body`, { user })"
     assert_includes text, 'post.document("body").sync(&request).await'
     assert_includes text, 'post.document("body").to_html(&tiptap).await?'
     assert_includes text, "ProseMirror::tiptap()"

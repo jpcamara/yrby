@@ -1,5 +1,5 @@
 <% content_for :title, "yrby-laravel: collaborative editing for Laravel Rust" %>
-<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line for a route your policy guards, and one React hook in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
+<% content_for :description, "yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line per model for a route your policy guards, and one tag in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It's built on yrby." %>
 <% content_for :canonical, canonical_url("/laravel") %>
 
 <section class="pt-6 pb-14 sm:pt-14">
@@ -12,8 +12,8 @@
     is Laravel's full-stack framework for Rust.
     <code>yrby-laravel</code> lets several people edit the same document in
     a Laravel Rust app and see each other's text and cursors as they go. You
-    register a provider, give the document a route that your policy guards,
-    and call one hook in the page.
+    register a provider, give the model a route that your policy guards,
+    and put one tag in the page.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     It follows the same rules as yrby's Ruby gems, because both run the same
@@ -42,11 +42,15 @@
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
     A document is a route in your app. The browser sends every change to
     it, and you guard it the way you guard any route: with the session and a
-    policy. The model says it has documents, and the route names the policy
-    method that decides who may edit. That is all the server code a
-    document needs:
+    policy. The model says it has documents, and one route for the model
+    names the policy method that decides who may edit them. That is all the
+    server code a model needs, whatever documents it has:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_setup %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The body of post 42 is then at <code>/yrby/post/42/body</code>. A new
+    attribute needs no new route, and a new model needs these two lines.
+  </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     Every change goes through that check, so there are no tokens to issue or
     expire. A guest gets a <code>401</code> and someone the policy refuses
@@ -66,20 +70,32 @@
     they try to write.
   </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    <code>route.document</code> is short for a handler you can write
-    yourself, when a route needs more than one policy check:
+    <code>route.document</code> gives one document a URL and a rule of its
+    own. Both are short for a handler you can write yourself, when a route
+    needs more than one policy check:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_route %></div>
 </section>
 
 <section class="border-t border-zinc-800/70 py-14">
   <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
-    One hook in the page.
+    One tag in the page.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    A new Laravel Rust app is Inertia and React. <code>useDocument</code>
-    takes the URL of the document's route. There is no Echo to set up: the
-    route tells the page where your Reverb server is. The hook opens the
+    Put a <code>&lt;yrby-document&gt;</code> where the editor goes, with the
+    document's URL. There is no Echo to set up: the route tells the page
+    where your Reverb server is.
+  </p>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_tag %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Import the element once and bind your editor in one listener. It fires
+    when a document has caught up with the server, for every tag in the
+    app, so a new model needs no new JavaScript. This is Tiptap:
+  </p>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_element %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    A new Laravel Rust app is Inertia and React, and there
+    <code>useDocument</code> takes the same URL. The hook opens the
     document when the component mounts,
     closes it when the component leaves, sends each change to the route,
     and tells everyone else who this person is. It gives back a Yjs
@@ -92,9 +108,9 @@
     the same package the Rails gems use, with a small layer for Reverb. The
     requests carry your session cookie and Laravel's CSRF token. If the app
     refuses a request,
-    the document stops syncing and <code>refused</code> holds the status.
-    Outside React, <code>openDocument</code> does the same from plain
-    JavaScript.
+    the document stops syncing and <code>refused</code> holds the status;
+    the tag fires <code>yrby:refused</code>. <code>openDocument</code> is
+    what both call, for a page that wants neither.
   </p>
 </section>
 

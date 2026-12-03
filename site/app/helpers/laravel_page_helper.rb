@@ -32,9 +32,34 @@ module LaravelPageHelper
       // src/models/post.rs: a post has documents
       impl Collaborative for Post {}
 
-      // src/routes/web.rs: the body's route, and who may edit
-      route.document("/posts/{post}/body", "body", PostPolicy::edit);
+      // src/routes/web.rs: who may edit a post's documents
+      route.documents(PostPolicy::edit);
     RUST
+  end
+
+  def sample_laravel_tag
+    code_block "html", <<~HTML
+      <yrby-document src="/yrby/post/42/body"></yrby-document>
+    HTML
+  end
+
+  def sample_laravel_element
+    code_block "js", <<~JS
+      import "yrby-laravel/element";
+
+      // Once for the whole app, whatever the model.
+      document.addEventListener("yrby:synced", ({ target, detail }) => {
+        const editor = new Editor({
+          element: target,
+          extensions: [
+            StarterKit.configure({ undoRedo: false }),
+            Collaboration.configure({ document: detail.doc }),
+            CollaborationCaret.configure({ provider: detail.provider, user: detail.user }),
+          ],
+        });
+        detail.signal.addEventListener("abort", () => editor.destroy(), { once: true });
+      });
+    JS
   end
 
   def sample_laravel_route
@@ -72,7 +97,7 @@ module LaravelPageHelper
       import { useDocument } from "yrby-laravel/react";
 
       export default function Post({ post, user }) {
-        const { document, refused } = useDocument(`/posts/${post.id}/body`, { user });
+        const { document, refused } = useDocument(`/yrby/post/${post.id}/body`, { user });
 
         // null until the document has caught up with the server
         return document && <Editor document={document} user={user} editable={!refused} />;
