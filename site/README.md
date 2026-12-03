@@ -544,8 +544,8 @@ cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-l
 cd $HOME/yrby-laravel-live && exec env -i HOME=$HOME PATH=$PATH ./yrby-laravel-live reverb:start
 ```
 
-And the app's custom Caddy config sends two paths to them, with the path
-taken off. Everything else still goes to the site:
+And the app's custom Caddy config (the "Caddyfile" setting of the Hatchbox
+app) sends two paths to them, with the path taken off:
 
 ```
 handle_path /laravel/live/* {
@@ -555,6 +555,55 @@ handle_path /laravel/reverb/* {
 	reverse_proxy 127.0.0.1:4711
 }
 ```
+
+**That setting replaces Hatchbox's routing for the app. It doesn't add to
+it.** Set to those two blocks alone, Caddy answers every other URL with an
+empty page, which is what happened for about a minute on 2026-12-03. So the
+setting holds Hatchbox's own block first, copied from what it generates,
+and then the two routes:
+
+```
+log
+root * /home/deploy/yrby-site/current/public
+@assets {
+	path /assets/* /packs/*
+}
+header @assets Cache-Control "public, max-age=31536000, immutable"
+handle_errors {
+	root * /home/deploy/.hatchbox/templates
+	try_files {err.status_code}.html error.html
+	file_server
+}
+encode zstd gzip
+file_server
+@notStatic {
+	not {
+		file {http.request.uri.path} {http.request.uri.path}/index.html
+	}
+}
+
+header -Server
+reverse_proxy @notStatic 127.0.0.1:9000 {
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Request-Start {time.now.unix_ms}
+	stream_close_delay 5m
+}
+
+handle_path /laravel/live/* {
+	reverse_proxy 127.0.0.1:4710
+}
+handle_path /laravel/reverb/* {
+	reverse_proxy 127.0.0.1:4711
+}
+```
+
+- `127.0.0.1:9000` is the port Hatchbox gave the site's `web` process. If
+  Hatchbox ever changes it, this copy has to change with it.
+- To see what Hatchbox generates, clear the setting and read the "Caddy"
+  entry in the app's activity log, which prints the whole Caddyfile.
+- After any change to it, check that a page has content, not only that it
+  answers 200: `curl -s https://yrby.dev/ | wc -c`.
+- To take the demo down, clear the setting and remove the two processes.
 
 The frame is same-origin, so the page's CSP allows `frame-src 'self'` for
 `/laravel` only (`PagesController`), and the Laravel app answers with
