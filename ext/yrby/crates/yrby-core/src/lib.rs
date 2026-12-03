@@ -5,9 +5,9 @@
 //! the part of it that does not depend on any framework or transport: the
 //! rules the Ruby gem follows, for servers written in Rust.
 //!
-//! - [`protocol`]: reading y-protocols frames. It classifies a frame, merges
-//!   the updates it carries, and reads and extends state vectors without
-//!   building a document.
+//! - [`protocol`]: reading y-protocols frames. It checks what a client sent
+//!   before decoding it, classifies a frame, merges the updates it carries,
+//!   and reads and extends state vectors without building a document.
 //! - [`compaction`]: storing a document as a snapshot plus a log of updates.
 //!   It merges them on load, folds the log into the snapshot without losing
 //!   an update that is still waiting on a dependency, and answers a client's
@@ -32,6 +32,7 @@ mod readme_examples {}
 
 pub mod compaction;
 pub mod protocol;
+mod scan;
 
 #[cfg(feature = "engine")]
 pub mod engine;

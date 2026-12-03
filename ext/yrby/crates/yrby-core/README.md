@@ -22,12 +22,22 @@ use yrby_core::protocol::classify_message;
 assert_eq!(classify_message(&[]), yrby_core::protocol::FRAME_DROP);
 ```
 
+What a client sends is untrusted. Every function here checks the bytes it
+is given before yrs decodes them, and refuses values nested too deep, counts
+larger than the input could hold, and client ids and clocks out of range, so
+that what a frame costs to handle is in proportion to its size. The
+`protocol` module's docs have the limits. `protocol::check_update` is the
+same check for an update you are about to decode with yrs yourself.
+
 `compaction` stores a document as a snapshot plus a log, as yrby-rails does
 (with [the change](https://github.com/jpcamara/yrby/pull/157) that keeps an
 update past a gap in the snapshot instead of setting it aside).
 A load merges them, and a compaction merges the snapshot with every row it
 read and deletes exactly those rows. Both work on the encoded bytes, so an
-update whose dependency hasn't arrived is kept, and heals when it does.
+update whose dependency hasn't arrived is kept, and heals when it does. A
+yrs document can be built from what either returns: an item a client stored
+that has no place in the document is read the way Yjs reads it, as collected
+content (`protocol::buildable_update`).
 `sync_state` and `sync_diff` answer a client's sync handshake from the stored
 rows and the snapshot's stored state vector, without building the document.
 
