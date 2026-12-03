@@ -28,16 +28,16 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "Collaborative editing for Laravel Rust"
     assert_includes response.body, "YrbyServiceProvider"
-    assert_includes response.body, "sync_for"
     # The highlighter wraps tokens in spans, so read the samples as text.
     text = CGI.unescapeHTML(response.body.gsub(/<[^>]+>/, ""))
 
     assert_includes text, 'route.document("/posts/{post}/body", "body", PostPolicy::edit);'
     refute_includes text, "channel.documents"
     assert_includes text, "useDocument(`/posts/${post.id}/body`, { user })"
-    assert_includes text, 'yrby.edit(&post, "body", |doc| {'
+    assert_includes text, 'post.document("body").sync(&request).await'
+    assert_includes text, 'post.document("body").to_html(&tiptap).await?'
     assert_includes text, "ProseMirror::tiptap()"
-    assert_includes text, "body => tiptap.to_html(&doc).unwrap_or_default(),"
+    refute_includes text, "Inject<Yrby>"
     refute_includes text, "lexxy()"
     assert_includes text, 'DocumentOptions::new("body").encrypted()'
     refute_includes response.body, "grant"

@@ -124,16 +124,19 @@
     Your server can edit too.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    A job, a command or a handler changes a document the way a browser does.
-    <code>edit</code> hands your closure the current document, saves what it
-    changed, and sends the change to every open editor:
+    A record hands out its documents: <code>post.document("body")</code> is
+    the post's body anywhere in your app, with nothing to inject. A job, a
+    command or a handler changes it the way a browser does. <code>edit</code>
+    hands your closure the current document, saves what it changed, and
+    sends the change to every open editor:
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_edit %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    <code>y_doc_for</code> reads a document without changing it, and
+    <code>y_doc</code> reads a document without changing it, and
     <code>append</code> saves a Yjs update you already have, such as an
-    import. These match <code>edit</code>, <code>y_doc</code> and
-    <code>append</code> in yrby's Rails gem.
+    import. These match <code>collaborative_document(:body)</code> and its
+    <code>edit</code>, <code>y_doc</code> and <code>append</code> in yrby's
+    Rails gem.
   </p>
 </section>
 

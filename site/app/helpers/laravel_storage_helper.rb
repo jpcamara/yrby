@@ -4,16 +4,15 @@
 module LaravelStorageHelper
   def sample_laravel_read
     code_block "rust", <<~RUST
-      use yrby_laravel::ProseMirror;
+      use yrby_laravel::{Collaborative, ProseMirror};
 
       // GET /posts/{post}: the post as a page to read, with no editor
-      pub async fn show(post: Post, yrby: Inject<Yrby>) -> laravel::Result<View> {
-          let doc = yrby.y_doc_for(&post, "body").await?;
+      pub async fn show(post: Post) -> laravel::Result<View> {
           let tiptap = ProseMirror::tiptap();
+          let body = post.document("body").to_html(&tiptap).await?;
           Ok(view("post", data! {
               title => &post.title,
-              body => tiptap.to_html(&doc).unwrap_or_default(),
-              preview => tiptap.to_text(&doc).unwrap_or_default(),
+              body => body.unwrap_or_default(),
           }))
       }
     RUST
