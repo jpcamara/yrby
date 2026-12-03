@@ -52,8 +52,10 @@
       <a id="share" class="text-accent underline decoration-rose-400/40 underline-offset-2" href="{{ path }}#try" target="_blank" rel="noopener">Open this room in another window ↗</a>
     </div>
     {#- Each button names a command in the app's room.js, which shows the bar
-        once the document has synced. The .tb styles are the site's own. -#}
-    <div id="toolbar" class="mb-2 flex flex-wrap gap-1" role="toolbar" aria-label="Formatting" hidden>
+        once the document has synced. The .tb styles are the site's own, and
+        the id is the Rails Tiptap demo's: #toolbar is the spreadsheet demo's,
+        whose styles would square these buttons off. -#}
+    <div id="editor-toolbar" class="mb-2 flex flex-wrap gap-1" role="toolbar" aria-label="Formatting" hidden>
       <button type="button" data-command="bold" title="Bold" class="tb"><strong>B</strong></button>
       <button type="button" data-command="italic" title="Italic" class="tb"><em>I</em></button>
       <button type="button" data-command="underline" title="Underline" class="tb"><u>U</u></button>
