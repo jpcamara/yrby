@@ -65,6 +65,12 @@ mod readme_examples {}
 // The full rules surface, re-exported: depend on this crate alone;
 // yjs-html-core is an internal implementation crate.
 pub use yjs_html_core::*;
+
+mod renderer;
+mod text;
+pub use renderer::Lexical;
+pub use text::text;
+
 use yrs::types::text::YChange;
 use yrs::{
     Any, GetString, Map, Number, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment,

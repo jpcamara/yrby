@@ -50,6 +50,15 @@ jobs:
           cargo test --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --features engine
           RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --no-deps
           RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path ext/yrby/crates/yrby-core/Cargo.toml --no-deps --all-features
+      # The renderer crates are path dependencies, so the extension's test
+      # step builds them but doesn't run their tests.
+      - name: cargo test (renderer crates)
+        run: |
+          for crate in html-core lexical-html prosemirror-html; do
+            cargo fmt --manifest-path ext/yrby/crates/$crate/Cargo.toml -- --check
+            cargo clippy --manifest-path ext/yrby/crates/$crate/Cargo.toml --all-targets -- -D warnings
+            cargo test --manifest-path ext/yrby/crates/$crate/Cargo.toml
+          done
 
       # Ruby: build the extension, run the test suite, lint.
       - name: compile
