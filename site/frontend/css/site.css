@@ -339,6 +339,64 @@
     @apply my-2 border-l-2 border-zinc-700 pl-3 text-zinc-400;
   }
 
+  #editor .tiptap p.is-editor-empty:first-child::before {
+    @apply pointer-events-none float-left h-0 text-zinc-600;
+    content: attr(data-placeholder);
+  }
+
+  #editor .tiptap a {
+    @apply text-accent underline;
+  }
+
+  #editor .tiptap code {
+    @apply rounded bg-zinc-900 px-1 py-0.5 font-mono text-[0.9em];
+  }
+
+  #editor .tiptap pre {
+    @apply my-2 rounded-lg bg-zinc-950 px-3 py-2 font-mono text-sm whitespace-pre-wrap;
+  }
+
+  #editor .tiptap pre code {
+    @apply bg-transparent p-0;
+  }
+
+  #editor .tiptap hr {
+    @apply my-4 border-zinc-800;
+  }
+
+  /* A fixed yellow: the theme's amber is a text color on this page. */
+  #editor .tiptap mark,
+  .tb mark {
+    @apply rounded-sm px-0.5;
+    background-color: #fde68a;
+    color: inherit;
+  }
+
+  /* Task lists: a checkbox beside each item, and done items struck out. */
+  #editor .tiptap ul[data-type="taskList"] {
+    @apply list-none pl-0;
+  }
+
+  #editor .tiptap ul[data-type="taskList"] li {
+    @apply flex gap-2;
+  }
+
+  #editor .tiptap ul[data-type="taskList"] li > label {
+    @apply mt-0.5;
+  }
+
+  #editor .tiptap ul[data-type="taskList"] li > div {
+    @apply flex-1;
+  }
+
+  #editor .tiptap ul[data-type="taskList"] li[data-checked="true"] > div {
+    @apply text-zinc-600 line-through;
+  }
+
+  #editor .tiptap input[type="checkbox"] {
+    accent-color: var(--color-accent);
+  }
+
   /* -------------------------------------------------------------------------
    * Trix. The page has its own toolbar (the .tb buttons above), so Trix's
    * stylesheet isn't loaded: its toolbar icons are data: URLs, which the

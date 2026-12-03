@@ -59,6 +59,11 @@ class LaravelPageTest < ActionDispatch::IntegrationTest
     text = page
 
     assert_includes text, %({{ yrby_document(body, id="editor", class="block") }})
+    # The app's script binds these by their command, and shows the bar.
+    assert_match(/<div id="toolbar"[^>]* hidden>/, text)
+    %w[bold italic highlight link taskList codeBlock undo redo].each do |command|
+      assert_includes text, %(data-command="#{command}")
+    end
     assert_includes text, %(<script type="module" src="{{ base }}/build/room.js"></script>)
     assert_includes text, %(id="status")
     refute_includes text, "<iframe"
