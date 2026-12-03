@@ -82,11 +82,17 @@
     One tag in the page.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
-    Put a <code>&lt;yrby-document&gt;</code> where the editor goes, with the
-    document's URL. There is no Echo to set up: the route tells the page
-    where your Reverb server is.
+    Pass the document to the view, and <code>yrby_document</code> writes
+    its tag where the editor goes. The document knows its own URL, so you
+    never write one. There is no Echo to set up either: the route tells the
+    page where your Reverb server is.
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_tag %></div>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_tag_view %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    That renders
+    <code>&lt;yrby-document src="/yrby/post/42/body"&gt;</code>.
+  </p>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
     Import the element once and bind your editor in one listener. It fires
     when a document has caught up with the server, for every tag in the
@@ -94,8 +100,9 @@
   </p>
   <div class="mt-5 max-w-2xl"><%= sample_laravel_element %></div>
   <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
-    A new Laravel Rust app is Inertia and React, and there
-    <code>useDocument</code> takes the same URL. The hook opens the
+    A new Laravel Rust app is Inertia and React. There you pass the
+    document as a prop and give it to <code>useDocument</code>. The hook
+    opens the
     document when the component mounts,
     closes it when the component leaves, sends each change to the route,
     and tells everyone else who this person is. It gives back a Yjs
