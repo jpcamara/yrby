@@ -36,6 +36,9 @@ class PagesTest < ActionDispatch::IntegrationTest
     refute_includes text, "channel.documents"
     assert_includes text, "useDocument(`/posts/${post.id}/body`, { user })"
     assert_includes text, 'yrby.edit(&post, "body", |doc| {'
+    assert_includes text, "ProseMirror::tiptap()"
+    assert_includes text, "body => tiptap.to_html(&doc).unwrap_or_default(),"
+    refute_includes text, "lexxy()"
     assert_includes text, 'DocumentOptions::new("body").encrypted()'
     refute_includes response.body, "grant"
     assert_includes response.body, "openDocument"

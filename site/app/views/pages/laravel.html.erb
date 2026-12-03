@@ -139,6 +139,29 @@
 
 <section class="border-t border-zinc-800/70 py-14">
   <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    And show it without an editor.
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    A page people read, an email or a feed needs the document as HTML. The
+    server renders it itself, with no Node and no headless browser.
+    <code>ProseMirror::tiptap()</code> gives the same HTML the Tiptap
+    editor's own <code>getHTML()</code> gives, and <code>to_text</code>
+    gives plain text, one line per block, for a search index or a preview:
+  </p>
+  <div class="mt-5 max-w-2xl"><%= sample_laravel_read %></div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The renderer escapes the document's text, so the view prints
+    <code>body</code> as markup. It's the same renderer as
+    <%= link_to "Y::Tiptap", doc_path("rendering"), class: "text-accent underline decoration-rose-400/40 underline-offset-2" %>
+    in yrby's Ruby gem, and its tests compare it with HTML captured from a
+    real editor. Your own node types render through rules you add, and
+    <code>Lexical::new()</code> renders a Lexical editor's core nodes the
+    same way.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
     Stored in your own database.
   </h2>
   <p class="mt-3 max-w-2xl leading-7 text-zinc-400">

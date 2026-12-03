@@ -56,7 +56,8 @@ class MetaController < ApplicationController
       For Laravel Rust, the experimental yrby-laravel package runs the same
       design in Rust: a service provider, one line for a route your policy
       guards, and one React hook in the page, over HTTP and Reverb. Server
-      code can edit a document too. See #{canonical_host}/laravel.
+      code can edit a document too, and render it as HTML. See
+      #{canonical_host}/laravel.
 
       Append .md to any docs page URL to get its markdown source. All the docs
       pages in one file are at #{canonical_host}/llms-full.txt.
