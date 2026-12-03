@@ -30,7 +30,9 @@ Gem::Specification.new do |spec|
     "CHANGELOG.md"
   ] - Dir["lib/yrby-rails.rb", "lib/y/action_cable.rb", "lib/y/action_cable/**/*", "lib/y/collaborator.rb", "lib/y/collaborator/**/*",
           "lib/yrby-agent.rb", "lib/y/agent.rb", "lib/y/agent/**/*",
-          "lib/yrby/**/*", "app/**/*"]
+          "lib/yrby/**/*", "app/**/*",
+          # Not used by the extension yet, so it stays out of the gem.
+          "ext/yrby/crates/yrby-core/**/*"]
 
   spec.require_paths = ["lib"]
   spec.extensions = ["ext/yrby/extconf.rb"]
