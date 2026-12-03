@@ -45,6 +45,10 @@ class PagesTest < ActionDispatch::IntegrationTest
     assert_includes text, 'DocumentOptions::new("body").encrypted()'
     refute_includes response.body, "grant"
     assert_includes response.body, "openDocument"
+    # The demo is a Laravel Rust app in a frame, served from this origin, so
+    # this page alone may hold a frame.
+    assert_includes response.body, %(<iframe src="/laravel/live/")
+    assert_includes response.headers["content-security-policy"], "frame-src 'self'"
     assert_includes response.body, "morph_many"
     assert_includes response.body, %(<link rel="canonical" href="https://yrby.example.com/laravel">)
     assert_includes response.headers["cache-control"], "public"
