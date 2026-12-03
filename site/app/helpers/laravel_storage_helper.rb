@@ -1,6 +1,23 @@
-# The Laravel page's samples about stored documents: the app's relationship
-# to them, and encryption. The rest are in LaravelPageHelper.
+# The Laravel page's samples about stored documents: reading one on the
+# server, the app's relationship to them, and encryption. The rest are in
+# LaravelPageHelper.
 module LaravelStorageHelper
+  def sample_laravel_read
+    code_block "rust", <<~RUST
+      use yrby_laravel::{Collaborative, ProseMirror};
+
+      // GET /posts/{post}: the post as a page to read, with no editor
+      pub async fn show(post: Post) -> laravel::Result<View> {
+          let tiptap = ProseMirror::tiptap();
+          let body = post.document("body").to_html(&tiptap).await?;
+          Ok(view("post", data! {
+              title => &post.title,
+              body => body.unwrap_or_default(),
+          }))
+      }
+    RUST
+  end
+
   def sample_laravel_relationship
     code_block "rust", <<~RUST
       // Every model in this app that has yrby documents.
