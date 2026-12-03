@@ -1,10 +1,10 @@
 # lexical-yjs-html
 
-Renders a [Lexical](https://lexical.dev) document to HTML from its Yjs
-representation, using [yrs](https://crates.io/crates/yrs). It covers core
-Lexical: paragraphs, headings, quotes, code blocks, lists, tables, links, and
-the full text-format model. The tests pin the output byte-for-byte to
-fixtures captured from a live editor.
+Renders a [Lexical](https://lexical.dev) document to HTML and plain text from
+its Yjs representation, using [yrs](https://crates.io/crates/yrs), with no
+browser or Node. It covers core Lexical: paragraphs, headings, quotes, code
+blocks, lists, tables, links, and the full text-format model. The tests pin
+the output byte-for-byte to fixtures captured from a live editor.
 
 ## Usage
 
@@ -15,7 +15,62 @@ yrs = { version = "0.28", features = ["sync"] }
 ```
 
 The input is a Yjs update: bytes from a durable store, from a provider, or
-from `Y.encodeStateAsUpdate` in the browser.
+from `Y.encodeStateAsUpdate` in the browser. Load it into a `yrs::Doc`, then
+ask a renderer for HTML or plain text.
+
+```rust,no_run
+use lexical_yjs_html::Lexical;
+use yrs::updates::decoder::Decode;
+use yrs::{Doc, Transact, Update};
+
+let update_bytes: Vec<u8> = std::fs::read("document.bin").unwrap();
+
+let doc = Doc::new();
+doc.transact_mut()
+    .apply_update(Update::decode_v1(&update_bytes).unwrap())
+    .unwrap();
+
+let lexical = Lexical::new();
+let html = lexical.to_html(&doc);
+// => Some("<h1>Heading One</h1><p>…</p>"), or None when the document has no
+//    "root" or the root isn't Lexical-shaped (a ProseMirror document).
+let text = lexical.to_text(&doc);
+// => Some("Heading One\n…"), one line per block, for search and previews.
+```
+
+`to_html` and `to_text` read the `"root"` root, Lexical's standard name for
+collaboration. One doc can hold several roots, so
+`to_html_in(&doc, "notepad")` and `to_text_in` take the name your editor
+binds.
+
+## Your editor's own nodes
+
+Lexical has no standard HTML output, because each editor built on it sets up
+its own nodes and its own export. `Lexical::new()` covers core Lexical, and
+an editor's own node types come in as rules. Your rules are checked first,
+so a rule can also change how a built-in node renders.
+
+```rust,no_run
+use lexical_yjs_html::{escape_attr, Content, Lexical};
+
+let lexical = Lexical::new().node("video_embed", Content::None, |node| {
+    // Lexical's own props keep their "__" prefix. Collaborators write these
+    // attribute values, so escape them.
+    let src = node.text("__src").unwrap_or_default();
+    format!(r#"<video src="{}"></video>"#, escape_attr(&src))
+});
+```
+
+`.rules(Rules::parse(json)?)` adds rules written as data, in the JSON form
+described below. `lexical.unknown_types(&doc)` lists the node types in a
+document that nothing covers yet. A renderer is cheap to clone and safe to
+share between threads, so build it once. A function rule runs after the
+document read has finished, never while the document is locked.
+
+## Lower level: transactions and segments
+
+The rest of this page is the layer underneath, for callers that hold their
+own transaction or want to fill in callback nodes themselves.
 
 ```rust,no_run
 use yrs::updates::decoder::Decode;
@@ -31,12 +86,9 @@ doc.transact_mut()
 let txn = doc.transact();
 let fragment = txn.get_xml_fragment("root").expect("Lexical's default root");
 let html = lexical_yjs_html::render(&txn, &fragment);
-// => Some("<h1>Heading One</h1><p>…</p>") — or None if the fragment
-//    isn't Lexical-shaped (e.g. a ProseMirror document).
+// Core Lexical only, with no rules.
+let text = lexical_yjs_html::text(&txn, &fragment);
 ```
-
-One doc can hold several fragments. Pass the root name your editor binds.
-`render` returns `None` when the fragment is not Lexical-shaped.
 
 ## Declarative rules
 

@@ -19,6 +19,10 @@ in after the render returns. Application code never runs while the document
 is locked. Rules parse from one JSON document (`Rules::parse`), so the same
 format serves any binding.
 
+A `RuleSet` holds rules together with the functions that finish their
+callback nodes. The renderer crates build their editor presets from one, and
+`RuleSet::finish` does the splicing.
+
 ## License
 
 MIT. Developed in [yrby](https://github.com/jpcamara/yrby).
