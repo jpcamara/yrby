@@ -45,4 +45,6 @@ transport, such as subscribing a client before answering its sync request.
 `grant::GrantSigner` signs and verifies grants: HS256 JWTs that open one
 attribute of one document for a limited time. Used as the engine's
 authorizer, it opens the document whose key is the grant's subject, so the
-subject has to name the attribute too (`Post/1/body`).
+subject has to name the attribute too (`Post/1/body`). Its secret has to be
+at least 32 bytes: `GrantSigner::new` panics on a shorter one, and
+`GrantSigner::try_new` returns an error instead.

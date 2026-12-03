@@ -337,6 +337,8 @@ mod tests {
     use std::sync::Mutex;
     use yrs::{GetString, Text};
 
+    const SECRET: &str = "a grant secret of thirty-two bytes or more";
+
     #[derive(Default)]
     struct Recorder(Mutex<Vec<(String, String)>>);
 
@@ -354,7 +356,7 @@ mod tests {
     async fn drives_a_document_without_a_transport() {
         let store = Arc::new(MemoryStore::new());
         let relay = Arc::new(Recorder::default());
-        let signer = GrantSigner::new("secret");
+        let signer = GrantSigner::new(SECRET);
         let engine = DocumentEngine::new(store.clone(), relay.clone(), Arc::new(signer.clone()));
         let identity = Identity::new(json!({ "user": "ada" }));
         assert_eq!(identity.get("user"), Some("ada"));
@@ -442,7 +444,7 @@ mod tests {
         let engine = DocumentEngine::new(
             store.clone(),
             relay.clone(),
-            Arc::new(GrantSigner::new("secret")),
+            Arc::new(GrantSigner::new(SECRET)),
         );
 
         let offline = Doc::new();
@@ -489,7 +491,7 @@ mod tests {
         let engine = DocumentEngine::new(
             store.clone(),
             relay.clone(),
-            Arc::new(GrantSigner::new("secret")),
+            Arc::new(GrantSigner::new(SECRET)),
         );
         let nothing = Doc::new()
             .transact()
@@ -515,7 +517,7 @@ mod tests {
         let engine = DocumentEngine::new(
             store.clone(),
             relay.clone(),
-            Arc::new(GrantSigner::new("secret")),
+            Arc::new(GrantSigner::new(SECRET)),
         );
         let mut awareness = yrs::sync::Awareness::new(Doc::new());
         awareness.set_local_state("{\"user\":\"ada\"}").unwrap();
