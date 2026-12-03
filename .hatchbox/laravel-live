@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Installs or updates the Laravel Rust demo that the /laravel page shows in a
-# frame. It is examples/live of jpcamara/yrby-laravel, built there by GitHub
-# Actions and published as that repository's `live` release, so this server
-# never compiles Rust.
+# Installs or updates the Laravel Rust app that serves the /laravel page. It
+# is examples/live of jpcamara/yrby-laravel, built there by GitHub Actions
+# and published as that repository's `live` release, so this server never
+# compiles Rust. The page it renders is this repository's: the templates in
+# site/laravel/views replace the app's own.
 #
 # The app lives outside the release directories, in ~/yrby-laravel-live, with
 # its own SQLite database and settings. Two Hatchbox processes run it, and
-# Caddy sends /laravel/live/* and /laravel/reverb/* to them. See "The Laravel
-# demo" in site/README.md.
+# Caddy sends /laravel, /laravel/* and /laravel/reverb/* to them. See "The
+# Laravel page" in site/README.md.
 set -euo pipefail
 
 app="$HOME/yrby-laravel-live"
@@ -26,7 +27,18 @@ for item in "$new"/*; do
 done
 rm -rf "$new"
 
+# The page is this site's. Its templates go over the app's own, with the two
+# values only the site knows: the stylesheet's digest, which the other pages
+# also put on its URL, and the gem's version, for the header.
+site="$RELEASE_DIR/site"
+css=$(md5sum "$site/public/site.css" | cut -c1-8)
+version=$(sed -n 's/^    yrby (\([0-9][0-9.]*\).*/\1/p' "$site/Gemfile.lock" | head -1)
+for view in "$site"/laravel/views/*.html; do
+  sed -e "s/__SITE_CSS__/$css/g" -e "s/__YRBY_VERSION__/$version/g" "$view" \
+    > "$app/resources/views/$(basename "$view")"
+done
+
 # The site's origin, the paths Caddy serves the app and Reverb under, and
 # the local ports the two processes listen on.
-"$app/install" https://yrby.dev /laravel/live /laravel/reverb 4710 4711
+"$app/install" https://yrby.dev /laravel /laravel/reverb 4710 4711
 echo "laravel-live: $(cat "$app/REVISION")"

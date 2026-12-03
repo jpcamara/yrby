@@ -1,0 +1,83 @@
+{#- The site's chrome for the page the Laravel Rust app serves at /laravel.
+    It is a copy of app/views/layouts/application.html.erb with this page's
+    title and description: test/laravel_page_test.rb checks the two agree.
+    The deploy fills in __SITE_CSS__ and __YRBY_VERSION__. -#}
+<!DOCTYPE html>
+<html lang="en" class="bg-zinc-950">
+  <head>
+    <title>yrby-laravel: collaborative editing for Laravel Rust</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line per model for a route your policy guards, and one tag in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It&#39;s built on yrby.">
+    <meta name="theme-color" content="#ece8e0">
+    <link rel="canonical" href="https://yrby.dev/laravel">
+
+    <meta property="og:site_name" content="yrby">
+    <meta property="og:title" content="yrby-laravel: collaborative editing for Laravel Rust">
+    <meta property="og:description" content="yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line per model for a route your policy guards, and one tag in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It&#39;s built on yrby.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://yrby.dev/laravel">
+    <meta property="og:image" content="https://yrby.dev/og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="yrby-laravel: collaborative editing for Laravel Rust">
+    <meta name="twitter:description" content="yrby-laravel adds real-time collaborative editing to a Laravel Rust app with a service provider, one line per model for a route your policy guards, and one tag in the page. Changes are saved to your own database before anyone else sees them and travel through Reverb. It&#39;s built on yrby.">
+    <meta name="twitter:image" content="https://yrby.dev/og.png">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'none'; frame-src 'none'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'">
+    {% if shared %}<meta name="robots" content="noindex">{% endif %}
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="stylesheet" href="/site.css?v=__SITE_CSS__">
+    
+  </head>
+
+  <body class="flex min-h-dvh flex-col overflow-x-clip">
+    <a href="#main" class="skip-link">Skip to content</a>
+    <header class="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center gap-5 px-5 py-3 sm:gap-7">
+        <a class="wordmark font-serif text-[1.75rem] leading-none font-medium tracking-tight whitespace-nowrap text-zinc-100" href="/">
+          yrby<svg viewBox="0 0 12 10" class="caret-mark ml-0.5 text-rose-500" aria-hidden="true"><path d="M1.5 8.5 6 1.5l4.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </a>
+        <nav class="flex items-center gap-4 text-[0.95rem] whitespace-nowrap text-zinc-400 sm:gap-5">
+          <a class="hover:text-zinc-100" href="/docs/getting-started">Docs</a>
+          <a class="hover:text-zinc-100" href="/demos">Demos</a>
+          <a class="hover:text-zinc-100" href="/lexxy">lexxy-realtime</a>
+          <a class="hidden hover:text-zinc-100 sm:inline" href="/laravel">yrby-laravel</a>
+        </nav>
+        <nav class="ml-auto flex items-center gap-5 text-[0.95rem] text-zinc-400">
+          <a class="hidden rounded-full border border-zinc-700 px-2.5 py-0.5 font-mono text-xs text-zinc-500 hover:text-zinc-100 sm:inline"
+             href="https://github.com/jpcamara/yrby/blob/main/CHANGELOG.md">v__YRBY_VERSION__</a>
+          <a class="hidden hover:text-zinc-100 sm:inline" href="https://github.com/jpcamara/yrby">GitHub</a>
+          <a class="hidden hover:text-zinc-100 sm:inline" href="https://rubygems.org/gems/yrby-rails">RubyGems</a>
+        </nav>
+      </div>
+    </header>
+
+      <main id="main" class="mx-auto w-full max-w-6xl flex-1 px-5 py-10">{% block content %}{% endblock %}</main>
+
+    <footer class="border-t border-zinc-800">
+      <div class="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 text-sm text-zinc-500 md:flex-row md:items-start">
+        <a class="font-serif text-2xl leading-none text-zinc-100" href="/">yrby<svg viewBox="0 0 12 10" class="caret-mark ml-0.5 text-rose-500" aria-hidden="true"><path d="M1.5 8.5 6 1.5l4.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
+        <div class="max-w-xl space-y-2 md:flex-1">
+          <p>
+            MIT licensed. Built on y-crdt, Magnus, and rb-sys. The docs on
+            this site are copied from the
+            <a class="text-zinc-400 underline decoration-zinc-700 underline-offset-2 hover:text-accent" href="https://github.com/jpcamara/yrby/blob/main/README.md">README</a>,
+            and if the two ever disagree, the README is correct.
+          </p>
+          <p>
+            Demo rooms are public. Anyone with the link can edit one, and a room
+            nobody has touched for a day is deleted, so don't type anything you
+            want to keep.
+          </p>
+        </div>
+        <nav class="flex flex-wrap gap-x-5 gap-y-2 text-zinc-400">
+          <a class="hover:text-zinc-100 sm:hidden" href="/laravel">yrby-laravel</a>
+          <a class="hover:text-zinc-100" href="https://github.com/jpcamara/yrby">GitHub</a>
+          <a class="hover:text-zinc-100" href="https://rubygems.org/gems/yrby-rails">RubyGems</a>
+          <a class="hover:text-zinc-100" href="https://www.npmjs.com/package/yrby-client">npm</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
