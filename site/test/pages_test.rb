@@ -32,10 +32,11 @@ class PagesTest < ActionDispatch::IntegrationTest
     text = CGI.unescapeHTML(response.body.gsub(/<[^>]+>/, ""))
 
     assert_includes text, "route.documents(PostPolicy::edit);"
-    assert_includes text, '<yrby-document src="/yrby/post/42/body"></yrby-document>'
+    assert_includes text, 'view("post", data! { body => post.document("body") })'
+    assert_includes text, "{{ yrby_document(body) }}"
     assert_includes text, 'import "yrby-laravel/element";'
     refute_includes text, "channel.documents"
-    assert_includes text, "useDocument(`/yrby/post/${post.id}/body`, { user })"
+    assert_includes text, "useDocument(body, { user })"
     assert_includes text, 'post.document("body").sync(&request).await'
     assert_includes text, 'post.document("body").to_html(&tiptap).await?'
     assert_includes text, "ProseMirror::tiptap()"
