@@ -221,7 +221,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "lexical-yjs-html"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "yjs-html-core",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "prosemirror-yjs-html"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "yjs-html-core",
@@ -641,7 +641,7 @@ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "yjs-html-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "yrs",

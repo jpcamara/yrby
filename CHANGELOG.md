@@ -6,6 +6,25 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The renderer crates render a Tiptap document on their own (crates 0.3.0).
+  `prosemirror_yjs_html::ProseMirror::tiptap()` gives the same HTML as the
+  editor's `getHTML()`, from the rule set that used to live only in Ruby, and
+  `lexical_yjs_html::Lexical::new()` is the same shape for core Lexical. Both
+  take your own node types as a function (`.node`) or as rules (`.rule`,
+  `.rules`), list the types nothing covers (`unknown_types`), and read a
+  document as plain text, one line per block (`to_text`). The existing
+  functions are unchanged, and so is the gem: `Y::Tiptap` still uses its
+  Ruby rule set.
+
+- `yrby-core` 0.1.0, a new crate: yrby's sync and storage rules as plain
+  Rust functions, for servers that aren't Ruby. It classifies frames, works
+  on state vectors and diffs over encoded updates, compacts a snapshot and
+  its log, signs grants, and has a document engine that stores a change
+  before relaying it. It checks what a client sent before `yrs` decodes it.
+  The gem's extension doesn't use it yet.
+
 ## [0.10.0] - 2026-11-26
 
 ### Added
