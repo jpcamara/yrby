@@ -55,6 +55,14 @@ class LaravelPageTest < ActionDispatch::IntegrationTest
     refute_includes text, "YRBY_ENCRYPT"
   end
 
+  test "the crate installs from crates.io, by version" do
+    text = page
+
+    assert_includes text, "yrby-laravel = &quot;0.1&quot;"
+    assert_includes text, "https://crates.io/crates/yrby-laravel"
+    refute_includes text, "git = &quot;https://github.com/jpcamara/yrby-laravel&quot;"
+  end
+
   test "the page has an editor of its own, bound by the app's script" do
     text = page
 
