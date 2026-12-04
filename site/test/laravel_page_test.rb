@@ -60,7 +60,9 @@ class LaravelPageTest < ActionDispatch::IntegrationTest
 
     assert_includes text, %({{ yrby_document(body, id="editor", class="block") }})
     # The app's script binds these by their command, and shows the bar.
-    assert_match(/<div id="toolbar"[^>]* hidden>/, text)
+    assert_match(/<div id="editor-toolbar"[^>]* hidden>/, text)
+    # #toolbar is the spreadsheet demo's, and site.css styles its buttons.
+    refute_includes text, %(id="toolbar")
     %w[bold italic highlight link taskList codeBlock undo redo].each do |command|
       assert_includes text, %(data-command="#{command}")
     end
