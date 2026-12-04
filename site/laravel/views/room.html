@@ -1,0 +1,423 @@
+{% extends "layout" %}
+{#- The /laravel page. The Laravel Rust app in ~/yrby-laravel-live renders it
+    (examples/live of jpcamara/yrby-laravel): `base`, `path`, `body` and
+    `shared` come from its handler, and `highlight` and `yrby_document` are its
+    template helpers. See "The Laravel page" in site/README.md. -#}
+{% block content %}
+<section class="pt-6 pb-14 sm:pt-14">
+  <p class="font-mono text-xs tracking-[0.14em] text-rose-500 uppercase">yrby-laravel · a separate package, built on yrby · beta</p>
+  <h1 class="mt-3 max-w-3xl font-serif text-5xl leading-[1.02] font-normal tracking-tight text-zinc-100 sm:text-6xl">
+    Collaborative editing for Laravel Rust
+  </h1>
+  <p class="mt-5 max-w-2xl text-lg leading-8 text-zinc-400">
+    <code>yrby-laravel</code> adds collaborative editing to
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://laravel.com/rust">Laravel Rust</a>.
+    Multiple people edit the same document and see each other's changes and
+    cursors live. Changes are saved to your database first, then broadcast to
+    everyone else over Reverb.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    It's built on yrby's Rust core. If your app is on Rails, you want
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="/docs/getting-started">yrby-rails</a>.
+  </p>
+
+  <div class="mt-8 max-w-2xl space-y-4">
+    <div class="overflow-hidden rounded-xl border border-zinc-800 bg-panel [&amp;_pre]:m-0 [&amp;_pre]:rounded-none [&amp;_pre]:border-0"><div class="flex items-center gap-3 border-b border-zinc-950 bg-paper px-4 py-2 font-mono text-xs text-zinc-500"><span class="min-w-0 flex-1 truncate">Cargo.toml</span></div><div class="px-2 py-3"><pre class="code-annotated"><code><span class="cl">[dependencies]</span><span class="cl">laravel-rust = { version = &quot;0.1&quot;, features = [&quot;database-postgres&quot;, &quot;reverb&quot;] }</span><span class="cl add">yrby-laravel = &quot;0.1&quot;</span></code></pre></div></div>
+    <div class="overflow-hidden rounded-xl border border-zinc-800 bg-panel [&amp;_pre]:m-0 [&amp;_pre]:rounded-none [&amp;_pre]:border-0"><div class="flex items-center gap-3 border-b border-zinc-950 bg-paper px-4 py-2 font-mono text-xs text-zinc-500"><span class="min-w-0 flex-1 truncate">src/app.rs</span><span class="rounded-full border border-zinc-700 px-2 py-px">app</span></div><div class="px-2 py-3"><pre class="code-annotated"><code><span class="cl">Application::configure()</span><span class="cl">    .with_providers(|providers| {</span><span class="cl add">        providers.add(YrbyServiceProvider);</span><span class="cl">    })</span></code></pre></div></div>
+    <div class="overflow-hidden rounded-xl border border-zinc-800 bg-panel [&amp;_pre]:m-0 [&amp;_pre]:rounded-none [&amp;_pre]:border-0"><div class="flex items-center gap-3 border-b border-zinc-950 bg-paper px-4 py-2 font-mono text-xs text-zinc-500"><span class="min-w-0 flex-1 truncate">terminal</span></div><div class="px-2 py-3"><pre class="code-annotated"><code><span class="cl add">laravel migrate</span><span class="cl add">npm install yrby-laravel yrby-client</span></code></pre></div></div>
+  </div>
+
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The crate is on
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://crates.io/crates/yrby-laravel">crates.io</a>
+    and the browser package is on
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://www.npmjs.com/package/yrby-laravel">npm</a>.
+  </p>
+</section>
+
+<section id="try" class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Try it
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    This page is served by a small Laravel Rust app running yrby-laravel. The
+    editor below is a real document in that app's database. You have a room to
+    yourself, so open it in a second window and type in both.
+  </p>
+  <div class="mt-6 max-w-3xl">
+    <div class="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm text-zinc-500">
+      <span>You are <strong class="font-medium text-zinc-200" id="me">…</strong> · <span id="status">connecting</span> · here now: <span id="people">just you</span></span>
+      <a id="share" class="text-accent underline decoration-rose-400/40 underline-offset-2" href="{{ path }}#try" target="_blank" rel="noopener">Open this room in another window ↗</a>
+    </div>
+    {#- Each button names a command in the app's room.js, which shows the bar
+        once the document has synced. The .tb styles are the site's own, and
+        the id is the Rails Tiptap demo's: #toolbar is the spreadsheet demo's,
+        whose styles would square these buttons off. -#}
+    <div id="editor-toolbar" class="mb-2 flex flex-wrap gap-1" role="toolbar" aria-label="Formatting" hidden>
+      <button type="button" data-command="bold" title="Bold" class="tb"><strong>B</strong></button>
+      <button type="button" data-command="italic" title="Italic" class="tb"><em>I</em></button>
+      <button type="button" data-command="underline" title="Underline" class="tb"><u>U</u></button>
+      <button type="button" data-command="strike" title="Strikethrough" class="tb"><s>S</s></button>
+      <button type="button" data-command="highlight" title="Highlight" class="tb"><mark>H</mark></button>
+      <button type="button" data-command="code" title="Inline code" class="tb font-mono">&lt;&gt;</button>
+      <button type="button" data-command="link" title="Link" class="tb">Link</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="heading" data-level="1" title="Heading 1" class="tb">H1</button>
+      <button type="button" data-command="heading" data-level="2" title="Heading 2" class="tb">H2</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="bulletList" title="Bullet list" class="tb">•≡</button>
+      <button type="button" data-command="orderedList" title="Numbered list" class="tb">1≡</button>
+      <button type="button" data-command="taskList" title="Task list" class="tb">☑≡</button>
+      <button type="button" data-command="blockquote" title="Quote" class="tb">"</button>
+      <button type="button" data-command="codeBlock" title="Code block" class="tb font-mono whitespace-nowrap">{ }</button>
+      <button type="button" data-command="horizontalRule" title="Divider" class="tb">—</button>
+      <span class="tb-sep"></span>
+      <button type="button" data-command="undo" title="Undo" class="tb">Undo</button>
+      <button type="button" data-command="redo" title="Redo" class="tb">Redo</button>
+    </div>
+    {{ yrby_document(body, id="editor", class="block") }}
+  </div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    There's no sign-in here, so rooms are rate limited, capped in size and
+    deleted after a day without changes. The app is
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://github.com/jpcamara/yrby-laravel/tree/main/examples/live">examples/live</a>
+    in the yrby-laravel repository, and this page's template is
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="https://github.com/jpcamara/yrby/tree/feat/site/site/laravel/views">in this site's repository</a>.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Authorization
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    A document is a route in your app, protected by your session and a policy
+    like any other route. Mark the model as collaborative, then add a route
+    with the policy method to check:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// src/models/post.rs: a post has documents
+impl Collaborative for Post {}
+
+// src/routes/web.rs: who may edit a post's documents
+route.documents(PostPolicy::edit);
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The body of post 42 is now at <code>/yrby/post/42/body</code>. The one
+    route handles every document on the model, and another model is the same
+    two lines.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The policy is checked on every change, so there are no tokens to issue or
+    expire. Guests get a <code>401</code> and anyone the policy rejects gets a
+    <code>403</code>. If someone loses access while they have the page open,
+    their next keystroke gets a <code>403</code> too. It isn't saved or sent to
+    anyone else. The check adds about a millisecond per change.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Reading uses the same policy. Changes are broadcast on a private Reverb
+    channel, and the only way to join it is with a signature from the
+    document's route. One gap for now is that someone who's already connected
+    when they lose access keeps receiving changes until their socket reconnects
+    or they try to type.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    <code>route.document</code> gives one document its own URL and policy
+    method. Both helpers are shorthand for a handler like this one, which you
+    can write yourself if you need more than one check:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// POST /posts/{post}/body, written out
+pub async fn body(
+    user: Authenticated<User>,
+    post: Post,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    user.authorize(PostPolicy::edit, &post).await?;
+    post.document("body").sync(&request).await
+}
+{% endraw %}{% endfilter %}
+</div>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    In the browser
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    New Laravel Rust apps come with Inertia and React. Pass the document to the
+    page as a prop:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// the page's handler
+inertia::render("Post", props! { body => post.document("body") })
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    On the page, give it to <code>useDocument</code>. You don't write a URL or
+    set up Echo. The hook opens the document on mount and closes it on unmount.
+    You get a Yjs document back, so any editor with a Yjs binding works. Here's
+    Tiptap:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("js") %}{% raw %}
+import { useDocument } from "yrby-laravel/react";
+
+// The handler passed props! { body => post.document("body") }.
+export default function Post({ body, user }) {
+  const { document, refused } = useDocument(body, { user });
+
+  // null until the document has synced
+  return document && <Editor document={document} user={user} editable={!refused} />;
+}
+
+function Editor({ document, user, editable }) {
+  const editor = useEditor({
+    editable,
+    extensions: [
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: document.doc }),
+      CollaborationCaret.configure({ provider: document.provider, user }),
+    ],
+  }, [document]);
+  return <EditorContent editor={editor} />;
+}
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    For Vue it's the same hook from <code>yrby-laravel/vue</code>, and it
+    returns refs:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("html") %}{% raw %}
+<script setup>
+import { useDocument } from "yrby-laravel/vue";
+import Editor from "./Editor.vue";
+
+const props = defineProps(["body", "user"]);
+const { document, refused } = useDocument(() => props.body, { user: props.user });
+</script>
+
+<template>
+  <Editor v-if="document" :document="document" :user="user" :editable="!refused" />
+</template>
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    For server-rendered pages there's a tag. Pass the document to the view and
+    put <code>yrby_document</code> where the editor goes:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// the page's handler
+view("post", data! { body => post.document("body") })
+{% endraw %}{% endfilter %}
+</div>
+  <div class="mt-5 max-w-2xl">{% filter highlight("html") %}{% raw %}
+{{ yrby_document(body) }}
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    That renders <code>&lt;yrby-document src="/yrby/post/42/body"&gt;</code>.
+    Import the element and attach your editor once a document has synced. One
+    listener handles every tag in your app:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("js") %}{% raw %}
+import "yrby-laravel/element";
+
+// One listener for the whole app.
+document.addEventListener("yrby:synced", ({ target, detail }) => {
+  const editor = new Editor({
+    element: target,
+    extensions: [
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: detail.doc }),
+      CollaborationCaret.configure({ provider: detail.provider, user: detail.user }),
+    ],
+  });
+  detail.signal.addEventListener("abort", () => editor.destroy(), { once: true });
+});
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    This is all built on
+    <a class="text-accent underline decoration-rose-400/40 underline-offset-2" href="/docs/javascript-client">yrby-client</a>.
+    Requests carry your session cookie and Laravel's CSRF token. If the app
+    refuses one, syncing stops. The hooks set <code>refused</code> to the
+    status, and the tag fires <code>yrby:refused</code>. The hooks and the tag
+    both call <code>openDocument</code>, which you can also call yourself.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    How it works
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    Reverb speaks the Pusher protocol, where the server doesn't see what
+    browsers send over the socket. So the browser sends each change to your app
+    over HTTP. The app saves it, broadcasts it through Reverb to everyone else,
+    and then acknowledges it. If saving or broadcasting fails there's no
+    acknowledgment, and the browser sends the change again.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Nothing is kept in memory between requests, so any process can serve any
+    document. Presence (names and cursors) goes from browser to browser and
+    isn't stored.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Editing from the server
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    <code>post.document("body")</code> works anywhere in your app, like a
+    handler, a job or a command. <code>edit</code> gives your closure the
+    document, and whatever you change is saved and sent to every open editor:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+use yrby_laravel::yrs::{Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
+
+// Add a paragraph to a post's body, as Tiptap stores one.
+post.document("body")
+    .edit(|doc| {
+        let body = doc.get_or_insert_xml_fragment("default");
+        let text = XmlTextPrelim::new(note);
+        let paragraph = XmlElementPrelim::new("paragraph", [text.into()]);
+        body.push_back(&mut doc.transact_mut(), paragraph);
+    })
+    .await?;
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    <code>y_doc</code> reads a document without changing it, and
+    <code>append</code> saves a Yjs update you already have, like an import.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Rendering to HTML
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    You can render a document to HTML on the server, for something like a
+    public page or an email. There's no Node or headless browser involved.
+    <code>ProseMirror::tiptap()</code> produces the same HTML as Tiptap's
+    <code>getHTML()</code>, and <code>to_text</code> returns plain text for
+    search or previews:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+use yrby_laravel::{Collaborative, ProseMirror};
+
+// GET /posts/{post}: a read-only page, no editor
+pub async fn show(post: Post) -> laravel::Result<View> {
+    let tiptap = ProseMirror::tiptap();
+    let body = post.document("body").to_html(&tiptap).await?;
+    Ok(view("post", data! {
+        title => &post.title,
+        body => body.unwrap_or_default(),
+    }))
+}
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The document's text is escaped, so the view can print <code>body</code> as
+    markup. The renderer is tested against HTML captured from a real editor.
+    You can add rules for your own node types, and <code>Lexical::new()</code>
+    renders a Lexical editor's core nodes.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Storage
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    Documents are stored in two tables in your own database, which can be
+    PostgreSQL, MySQL, MariaDB or SQLite. Every change is a row, and every 64
+    changes are merged into the document's snapshot. When someone joins,
+    they're served from those rows without the document being rebuilt in
+    memory.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    A document belongs to its record through a polymorphic relationship.
+    Laravel needs to know which models can be the parent, so you define a small
+    model over yrby's table:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// Every model in this app that has yrby documents.
+#[morph]
+pub enum Documented {
+    Post(Post),
+}
+
+// A row in yrby's y_documents table.
+#[model(table = "y_documents")]
+pub struct Document {
+    pub id: i64,
+    pub key: String,
+    pub record_type: Option<MorphType<Documented>>,
+    pub record_id: Option<i64>,
+    pub name: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    #[morph_to]
+    pub record: MorphTo<Option<Documented>>,
+}
+
+// On Post:
+#[morph_many(Document::record)]
+pub documents: MorphMany<Document>,
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Then a post's documents are a normal relationship:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+// All of a post's documents: body, summary and so on.
+let documents = post.documents().order_by(Document::id.asc()).get().await?;
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    The model has no column for a document's contents, so loading the
+    relationship doesn't load every snapshot.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    Encryption at rest is per attribute, set on the model:
+  </p>
+  <div class="mt-5 max-w-2xl">{% filter highlight("rust") %}{% raw %}
+impl Collaborative for Post {
+    const DOCUMENTS: &'static [DocumentOptions] =
+        &[DocumentOptions::new("body").encrypted()];
+}
+{% endraw %}{% endfilter %}
+</div>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    It uses Laravel's encrypter and your <code>APP_KEY</code>, and key rotation
+    works the way it does elsewhere in Laravel. Documents saved before you
+    turned it on stay readable. Encrypted documents take about 2.4 times the
+    space.
+  </p>
+</section>
+
+<section class="border-t border-zinc-800/70 py-14">
+  <h2 class="font-serif text-3xl font-normal tracking-tight text-zinc-100 sm:text-4xl">
+    Built on yrby
+  </h2>
+  <p class="mt-3 max-w-2xl leading-7 text-zinc-400">
+    yrby's sync protocol and storage rules are a Rust crate,
+    <code>yrby-core</code>. yrby-laravel connects that crate to Laravel Rust's
+    routes, database and broadcasting.
+  </p>
+  <p class="mt-4 max-w-2xl leading-7 text-zinc-400">
+    yrby-laravel is in beta, like Laravel Rust itself, so expect breaking
+    changes before 1.0. It's tested end to end with two people editing in real
+    browsers, and the sync and storage tests run on all four databases.
+  </p>
+  <nav class="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-zinc-400">
+    <a class="hover:text-accent" href="https://github.com/jpcamara/yrby-laravel">GitHub</a>
+    <a class="hover:text-accent" href="https://laravel.com/rust">Laravel Rust</a>
+    <a class="hover:text-accent" href="/docs/getting-started">yrby docs</a>
+  </nav>
+</section>
+<script type="module" src="{{ base }}/build/room.js"></script>
+{% endblock %}
